@@ -2,3 +2,19 @@
 plugins {
     alias(libs.plugins.android.application) apply false
 }
+subprojects {
+    tasks.withType(Javadoc).configureEach {
+        options.addStringOption('Xdoclint:none', '-quiet')
+        options.encoding = 'UTF-8'
+    }
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
+}
+// 各 Android 模块通过 rootProject.ext 引用公共配置。
+ext {
+    minSdkVersion = 26
+    targetSdkVersion = 36
+    buildToolsVersion = '36.0.0'
+}

@@ -1,30 +1,51 @@
-[versions]
-agp = "9.1.0"
-junit = "4.13.2"
-junitVersion = "1.1.5"
-espressoCore = "3.5.1"
-appcompat = "1.6.1"
-material = "1.10.0"
-recyclerview = "1.3.0"
-constraintlayout = "2.1.4"
-lifecycleLivedataKtx = "2.6.1"
-lifecycleViewmodelKtx = "2.6.1"
-navigationFragment = "2.6.0"
-navigationUi = "2.6.0"
+# Gradle 版本目录：集中管理依赖库和构建插件的版本及别名。
+# 此处只声明配置；模块仍需在 build.gradle.kts 中引用，才会使用对应依赖或插件。
 
+# 版本号定义：下方通过 version.ref 引用这里的名称。
+[versions]
+agp = "9.1.0" # Android Gradle Plugin（Android 构建插件）版本，不是 Android 系统版本 Kotlin 2.2.10
+junit = "4.13.2" # JUnit 本地单元测试框架版本
+junitVersion = "1.1.5" # AndroidX 对 JUnit 的设备/模拟器测试支持库版本
+espressoCore = "3.5.1" # Espresso 界面自动化测试库版本
+appcompat = "1.6.1" # AndroidX 界面兼容库版本
+material = "1.10.0" # Material Design 界面组件库版本
+recyclerview = "1.3.0" # RecyclerView 列表组件版本
+constraintlayout = "2.1.4" # ConstraintLayout 约束布局版本
+lifecycleLivedataKtx = "2.6.1" # LiveData 的 Kotlin 扩展库版本
+lifecycleViewmodelKtx = "2.6.1" # ViewModel 的 Kotlin 扩展库版本
+navigationFragment = "2.6.0" # Navigation 的 Fragment 导航支持库版本
+navigationUi = "2.6.0" # Navigation 与界面组件联动库版本
+
+# 依赖库定义：左侧是别名；group 是组织标识，name 是库名，version.ref 指向上方版本号。
+# 别名中的连字符在 Kotlin DSL 中转换为点，例如 espresso-core 对应 libs.espresso.core。
+# 普通依赖使用 implementation(...)，本地测试使用 testImplementation(...)，
+# 设备/模拟器测试使用 androidTestImplementation(...)。
 [libraries]
+# JUnit：本地单元测试，例如 testImplementation(libs.junit)
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+# AndroidX JUnit：在设备/模拟器上运行测试，例如 androidTestImplementation(libs.ext.junit)
 ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
+# Espresso：模拟点击、输入并检查界面状态，例如 androidTestImplementation(libs.espresso.core)
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
+# AppCompat：提供 AppCompatActivity 等兼容组件，例如 implementation(libs.appcompat)
 appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+# Material：提供 Material 风格的按钮、输入框等组件，例如 implementation(libs.material)
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+# RecyclerView：高效显示列表和网格，例如 implementation(libs.recyclerview)
 recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
+# ConstraintLayout：通过控件间的约束组织布局，例如 implementation(libs.constraintlayout)
 constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
+# LiveData KTX：提供 LiveData 的 Kotlin 扩展及协程构建器，例如 implementation(libs.lifecycle.livedata.ktx)
 lifecycle-livedata-ktx = { group = "androidx.lifecycle", name = "lifecycle-livedata-ktx", version.ref = "lifecycleLivedataKtx" }
+# ViewModel KTX：提供 viewModelScope 等 Kotlin 协程支持，例如 implementation(libs.lifecycle.viewmodel.ktx)
 lifecycle-viewmodel-ktx = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-ktx", version.ref = "lifecycleViewmodelKtx" }
+# Navigation Fragment：管理 Fragment 页面跳转和返回栈，例如 implementation(libs.navigation.fragment)
 navigation-fragment = { group = "androidx.navigation", name = "navigation-fragment", version.ref = "navigationFragment" }
+# Navigation UI：让工具栏、底部导航栏等与导航状态联动，例如 implementation(libs.navigation.ui)
 navigation-ui = { group = "androidx.navigation", name = "navigation-ui", version.ref = "navigationUi" }
 
+# 构建插件定义：id 是插件标识，version.ref 引用上方的插件版本。
 [plugins]
+# Android 应用插件：在模块的 plugins 块中使用 alias(libs.plugins.android.application)
 android-application = { id = "com.android.application", version.ref = "agp" }
 
