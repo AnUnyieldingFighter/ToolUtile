@@ -23,6 +23,7 @@ android {
 
     buildTypes {
         release {
+            //不 启用 R8 代码压缩、混淆和优化
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -47,4 +48,7 @@ dependencies {
     implementation libs.navigation.ui
     androidTestImplementation libs.ext.junit
     androidTestImplementation libs.espresso.core
+    implementation project(':tools')
+
+
 }
