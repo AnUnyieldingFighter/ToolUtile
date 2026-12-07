@@ -19,35 +19,21 @@ package tools.library.view.refresh.cover;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.View;
-import android.widget.ListView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.NestedScrollingChild3;
 import androidx.core.view.NestedScrollingParent3;
 import androidx.core.view.ViewCompat;
-import androidx.core.widget.ListViewCompat;
 
 /** 第三版嵌套滚动接口：累计消费距离、兼容旧版父容器，并判断内容是否到顶。 */
 abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScrollingChild3 {
     //===================仅 Base3 使用的属性====================================
     // 记录外层父容器处理滚动前后，本容器在窗口中的位置变化。
-    private final int[] mParentOffsetInWindow = new int[2];
-
-    public Base3(Context context) {
-        super(context);
-    }
+    private final int[] base3ParentOffsetInWindow = new int[2];
 
     public Base3(Context context, AttributeSet attrs) {
         super(context, attrs);
-    }
-
-    public Base3(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-    }
-
-    public Base3(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
-        super(context, attrs, defStyleAttr, defStyleRes);
     }
 
     //===================NestedScrollingParent3 中的方法===============================================
@@ -68,7 +54,7 @@ abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScro
 
         // 通过消费距离的增量，计算外层父容器消费后剩余的垂直距离。
         int consumedBeforeParents = consumed[1];
-        dispatchNestedScroll(dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, mParentOffsetInWindow, type, consumed);
+        dispatchNestedScroll(dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, base3ParentOffsetInWindow, type, consumed);
         int consumedByParents = consumed[1] - consumedBeforeParents;
         int unconsumedAfterParents = dyUnconsumed - consumedByParents;
 
@@ -76,22 +62,20 @@ abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScro
         // 旧版协议无法准确报告实际消费量，不能仅凭 consumed 判断距离已被全部消费。
         int remainingDistanceToScroll;
         if (unconsumedAfterParents == 0) {
-            remainingDistanceToScroll = dyUnconsumed + mParentOffsetInWindow[1];
+            remainingDistanceToScroll = dyUnconsumed + base3ParentOffsetInWindow[1];
         } else {
             remainingDistanceToScroll = unconsumedAfterParents;
         }
 
         // 内容视图已不能继续向上滚动时，才将剩余下拉距离累计到刷新头。
         if (remainingDistanceToScroll < 0 && !canChildScrollUp()) {
-            mTotalUnconsumed += Math.abs(remainingDistanceToScroll);
-            moveSpinner(mTotalUnconsumed);
+            base1TotalUnconsumed += Math.abs(remainingDistanceToScroll);
+            moveSpinner(base1TotalUnconsumed);
 
             // 将本层消费的剩余距离追加到累计结果中。
             consumed[1] += unconsumedAfterParents;
         }
     }
-
-
 
     //===================NestedScrollingChild3 中的方法=====================================
     // 本容器同时作为外层父容器的子视图，向外层传递滚动。
@@ -105,7 +89,7 @@ abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScro
     @Override
     public void dispatchNestedScroll(int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed, @Nullable int[] offsetInWindow, @ViewCompat.NestedScrollType int type, @NonNull int[] consumed) {
         if (type == ViewCompat.TYPE_TOUCH) {
-            mNestedScrollingChildHelper.dispatchNestedScroll(dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, offsetInWindow, type, consumed);
+            base1NestedScrollingChildHelper.dispatchNestedScroll(dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, offsetInWindow, type, consumed);
         }
     }
 
@@ -114,9 +98,6 @@ abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScro
 
     // 判断内容视图是否还能向上滚动，避免在内容尚未到顶部时拉出刷新头。
     public boolean canChildScrollUp() {
-        if (mTarget instanceof ListView) {
-            return ListViewCompat.canScrollList((ListView) mTarget, -1);
-        }
-        return mTarget != null && mTarget.canScrollVertically(-1);
+        return base1Target != null && base1Target.canScrollVertically(-1);
     }
 }

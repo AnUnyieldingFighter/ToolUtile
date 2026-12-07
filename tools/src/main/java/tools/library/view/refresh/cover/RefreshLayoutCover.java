@@ -19,268 +19,112 @@ package tools.library.view.refresh.cover;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.util.AttributeSet;
-import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.animation.Animation;
-import android.view.animation.Animation.AnimationListener;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Transformation;
-import android.widget.AbsListView;
 import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.ViewCompat;
 
-import com.lib.tools.R;
 import com.bumptech.glide.Glide;
+import com.lib.tools.R;
 
 import tools.library.view.refresh.listener.OnRefreshListener;
 
-/** 刷新头覆盖内容的下拉刷新容器，负责刷新头创建、布局、触摸及刷新动画和监听。 */
+/** 刷新头覆盖内容的下拉刷新容器，负责布局、触摸、刷新动画和业务回调。 */
 public class RefreshLayoutCover extends Base3 {
 
     //===================配置与状态属性===============================================
-    // 日志标识。
-    private String LOG_TAG = RefreshLayoutCover.class.getSimpleName();
+    // 日志标识，用于输出触摸点无效等异常信息。
+    private final String LOG_TAG = RefreshLayoutCover.class.getSimpleName();
 
-    // 回弹动画的减速系数。
-    private float DECELERATE_INTERPOLATION_FACTOR = 2f;
+    // 无效触摸点编号，表示当前没有正在跟踪的手指。
+    private final int INVALID_POINTER = -1;
 
-    // 表示当前没有有效的触摸点。
-    private int INVALID_POINTER = -1;
+    // 手指移动距离换算为下拉距离的比例；0.5 表示按手指移动距离的一半计算。
+    private final float DRAG_RATE = .5f;
 
-    // 手指移动距离换算为刷新头拖动距离的比例。
-    private float DRAG_RATE = .5f;
+    // 刷新头移动到刷新停留位置或回到初始位置的动画时长，单位为毫秒。
+    private final int OFFSET_ANIMATION_DURATION = 200;
 
-    // 刷新头缩小消失的动画时长，单位为毫秒。
-    private int SCALE_DOWN_DURATION = 150;
+    // 刷新结束后，刷新头缩小消失的动画时长，单位为毫秒。
+    private final int SCALE_DOWN_DURATION = 150;
 
-    // 刷新头回到刷新停留位置的动画时长，单位为毫秒。
-    private int ANIMATE_TO_TRIGGER_DURATION = 200;
+    // 系统提供的最小拖动识别距离，超过后才开始处理下拉，单位为像素。
+    private final int mTouchSlop;
 
-    // 刷新头回到初始位置的动画时长，单位为毫秒。
-    private int ANIMATE_TO_START_DURATION = 200;
+    // 位移动画的减速插值器，使刷新头先快后慢地到达目标位置。
+    private final DecelerateInterpolator mDecelerateInterpolator = new DecelerateInterpolator(2f);
 
-    // 默认刷新停留距离，单位为 dp，初始化时转换为像素。
-    private int DEFAULT_CIRCLE_TARGET = 64;
+    // 对外刷新监听器；手势触发且刷新头到位后调用，主动刷新不调用，可为空。
+    private OnRefreshListener mListener;
 
-    // 对外通知业务层执行刷新的监听器。
-    OnRefreshListener mListener;
-
-    // 识别拖动手势所需的最小移动距离，单位为像素。
-    private int mTouchSlop;
-
-    // 扣除手势识别距离后，计算实际下拉距离的起始纵坐标。
-    private float mInitialMotionY;
-
-    // 手指按下时的纵坐标。
+    // 手指按下时的纵坐标，单位为像素；切换手指时修正，保持拖动距离连续。
     private float mInitialDownY;
 
-    // 是否已进入下拉拖动状态。
+    // 扣除最小拖动识别距离后的起始纵坐标，用于计算有效下拉距离，单位为像素。
+    private float mInitialMotionY;
+
+    // 是否已超过拖动识别距离并进入下拉状态，供触摸拦截和松手判断使用。
     private boolean mIsBeingDragged;
 
-    // 当前用于计算拖动距离的触摸点编号，多指操作时可能切换。
+    // 当前跟踪的手指编号，不是触摸点数组下标；该手指抬起后切换，结束时置为无效编号。
     private int mActivePointerId = INVALID_POINTER;
 
-    // 回弹动画使用的减速插值器。
-    private DecelerateInterpolator mDecelerateInterpolator;
-
-    // 从布局属性中读取容器是否启用。
-    private int[] LAYOUT_ATTRS = new int[]{android.R.attr.enabled};
-
-    // 刷新头在子视图中的索引，用于让它最后绘制并覆盖内容。
-    private int mCircleViewIndex = -1;
-
-    // 位移动画开始时，刷新头顶部的纵坐标。
-    protected int mFrom;
-
-    // 缩放回位分支记录的初始缩放比例。
-    float mStartingScale;
-
-    // 刷新结束时使用的缩小消失动画。
-    private Animation mScaleDownAnimation;
-
-    // 是否在刷新头到位后通知业务层；主动调用 setRefreshing(true) 时不通知。
-    boolean mNotify;
-
-    // 是否启用旧版的禁止父容器拦截触摸请求处理方式。
-    private boolean mEnableLegacyRequestDisallowInterceptTouch;
-
-    // 加载中的 GIF 图片与未刷新时的静态图标。
+    // ivLoadData 显示加载中的 GIF，ivLoadLogo 显示未刷新时的静态图标，两者切换显示。
     private ImageView ivLoadData, ivLoadLogo;
 
-    //===================动画监听器与动画对象===============================================
-    // 刷新头回到停留位置时显示加载动画，到位后按需触发业务刷新。
-    private Animation.AnimationListener mRefreshListener = new Animation.AnimationListener() {
-        @Override
-        public void onAnimationStart(Animation animation) {
-            setViewShow(2);
-        }
+    // 内部刷新头视图，供拖动位移和刷新动画使用。
+    private View mCircleView;
 
-        @Override
-        public void onAnimationRepeat(Animation animation) {
-        }
+    // 触发刷新的下拉阈值，也是刷新头从初始位置到刷新停留位置的距离，单位为像素。
+    private int mTotalDragDistance;
 
-        @Override
-        public void onAnimationEnd(Animation animation) {
-            if (mRefreshing) {
-                if (mNotify) {
-                    if (mListener != null) {
-                        mListener.onRefresh();
-                    }
-                }
-                mCurrentTargetOffsetTop = mCircleView.getTop();
-            } else {
-                reset();
-            }
-        }
-    };
+    // 刷新头初始顶部相对容器顶部的位置，通常为负的刷新头高度，使其隐藏在容器上方。
+    private int mOriginalOffsetTop;
 
-    // 缩小消失动画结束后，清理刷新状态并复位刷新头。
-    private Animation.AnimationListener mVanishListener = new Animation.AnimationListener() {
-        @Override
-        public void onAnimationStart(Animation animation) {
-
-        }
-
-        @Override
-        public void onAnimationRepeat(Animation animation) {
-        }
-
-        @Override
-        public void onAnimationEnd(Animation animation) {
-            reset();
-        }
-    };
-
-    // 按动画进度计算刷新停留位置；默认模式需计入初始负偏移。
-    private Animation mAnimateToCorrectPosition = new Animation() {
-        @Override
-        public void applyTransformation(float interpolatedTime, Transformation t) {
-            int endTarget;
-            if (!mUsingCustomStart) {
-                endTarget = mSpinnerOffsetEnd - Math.abs(mOriginalOffsetTop);
-            } else {
-                endTarget = mSpinnerOffsetEnd;
-            }
-            int targetTop = (mFrom + (int) ((endTarget - mFrom) * interpolatedTime));
-            int offset = targetTop - mCircleView.getTop();
-            setTargetOffsetTopAndBottom(offset);
-        }
-    };
-
-    // 每帧调用 moveToStart，逐步完成位置回弹。
-    private Animation mAnimateToStartPosition = new Animation() {
-        @Override
-        public void applyTransformation(float interpolatedTime, Transformation t) {
-            moveToStart(interpolatedTime);
-        }
-    };
+    // 刷新头当前顶部相对容器顶部的位置；每次位移后同步，用于后续拖动、布局和动画。
+    private int mCurrentTargetOffsetTop;
 
     //===================构造方法===============================================
-    /** 在代码中创建刷新容器。 */
     public RefreshLayoutCover(@NonNull Context context) {
         this(context, null);
     }
 
-    /**
-     * 从 XML 布局创建容器，初始化刷新头、拖动阈值、动画和起始位置。
-     *
-     * @param context 当前上下文
-     * @param attrs XML 布局中的属性，可为空
-     */
+    /** 初始化刷新头，默认下拉阈值为 64dp，起始位置在容器上方。 */
     public RefreshLayoutCover(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
-
         mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-
-        setWillNotDraw(false);
-        mDecelerateInterpolator = new DecelerateInterpolator(DECELERATE_INTERPOLATION_FACTOR);
-
-        DisplayMetrics metrics = getResources().getDisplayMetrics();
-
+        mTotalDragDistance = (int) (64 * getResources().getDisplayMetrics().density);
+        mOriginalOffsetTop = -getResources().getDimensionPixelSize(R.dimen.tools_refresh_trigger_height);
 
         createProgressView();
-        setChildrenDrawingOrderEnabled(true);
-        // 将默认距离转换为像素；刷新头初始顶部位于容器上方的负偏移处。
-        mSpinnerOffsetEnd = (int) (DEFAULT_CIRCLE_TARGET * metrics.density);
-        mTotalDragDistance = mSpinnerOffsetEnd;
-        int initTop1 = (int) (60 * metrics.density);
-        int initTop = context.getResources().getDimensionPixelSize(R.dimen.tools_refresh_trigger_height);
-        initTop1 = initTop;
-        mCurrentTargetOffsetTop = -initTop1;
-        mOriginalOffsetTop = -initTop1;
-        moveToStart(1.0f);
+        setTargetOffsetTopAndBottom(mOriginalOffsetTop - mCircleView.getTop());
 
-        TypedArray a = context.obtainStyledAttributes(attrs, LAYOUT_ATTRS);
-        setEnabled(a.getBoolean(0, true));
-        a.recycle();
+        TypedArray attributes = context.obtainStyledAttributes(attrs, new int[]{android.R.attr.enabled});
+        setEnabled(attributes.getBoolean(0, true));
+        attributes.recycle();
     }
 
-    //===================对外接口===============================================
-    // 只关闭手势，保留 setRefreshing(true) 主动显示刷新头的能力。
+    //===================刷新开关与监听===============================================
+    /** 开启或关闭手势刷新，不影响 setRefreshing(true) 主动显示刷新头。 */
     public void setRefreshOpen(boolean open) {
-        refreshOpen = open;
+        base1RefreshOpen = open;
     }
 
-    /** 设置手势触发刷新时的业务回调，传入空值可移除监听。 */
+    /** 设置手势刷新回调，传入空值可移除监听。 */
     public void setOnRefreshListener(@Nullable OnRefreshListener listener) {
         mListener = listener;
     }
 
-    /**
-     * 主动设置刷新状态。传入 true 显示刷新头，但不触发业务刷新回调；
-     * 业务刷新完成后传入 false，执行缩小消失动画。
-     *
-     * @param refreshing 是否显示正在刷新的状态
-     */
-    public void setRefreshing(boolean refreshing) {
-        if (refreshing && mRefreshing != refreshing) {
-            // 将刷新头移到停留位置，恢复缩放比例并显示加载动画。
-            mRefreshing = refreshing;
-            int endTarget = 0;
-            if (!mUsingCustomStart) {
-                endTarget = mSpinnerOffsetEnd + mOriginalOffsetTop;
-            } else {
-                endTarget = mSpinnerOffsetEnd;
-            }
-            setTargetOffsetTopAndBottom(endTarget - mCurrentTargetOffsetTop);
-            mNotify = false;
-            mCircleView.setVisibility(View.VISIBLE);
-            setAnimationProgress(1);
-            setViewShow(2);
-        } else {
-            setRefreshing(refreshing, false /* 不触发业务刷新回调 */);
-        }
-    }
-
-    /**
-     * @return 当前是否处于刷新状态
-     */
-    public boolean isRefreshing() {
-        return mRefreshing;
-    }
-
-    /**
-     * 启用旧版触摸拦截兼容行为。启用后，在 API 低于 21 且内容为
-     * {@link AbsListView}，或内容未启用嵌套滚动时，忽略禁止拦截的请求，
-     * 也不将该请求继续传给父容器。
-     *
-     * @param enabled true 启用旧版兼容行为，false 使用默认行为
-     * @deprecated 仅在默认触摸拦截行为引发兼容问题时使用。
-     */
-    @Deprecated
-    public void setLegacyRequestDisallowInterceptTouchEventEnabled(boolean enabled) {
-        mEnableLegacyRequestDisallowInterceptTouch = enabled;
-    }
-
     //===================启用状态与生命周期===============================================
-    // 禁用容器时同步清理刷新状态。
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
@@ -289,7 +133,6 @@ public class RefreshLayoutCover extends Base3 {
         }
     }
 
-    // 离开窗口时停止动画并清理状态。
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
@@ -297,412 +140,330 @@ public class RefreshLayoutCover extends Base3 {
     }
 
     //===================刷新头创建、显示与布局===============================================
-    /** 创建刷新头、加载 GIF 资源，并作为内部子视图加入容器。 */
     private void createProgressView() {
-        View view = LayoutInflater.from(getContext()).inflate(R.layout.tools_view_refresh, this, false);
-
-        ivLoadData = view.findViewById(R.id.tools_refresh_animation);
+        mCircleView = LayoutInflater.from(getContext()).inflate(R.layout.tools_view_refresh, this, false);
+        ivLoadData = mCircleView.findViewById(R.id.tools_refresh_animation);
+        ivLoadLogo = mCircleView.findViewById(R.id.tools_refresh_logo);
         Glide.with(this).asGif().load(R.drawable.tools_refresh_loading).into(ivLoadData);
-
-        ivLoadLogo = view.findViewById(R.id.tools_refresh_logo);
-        mCircleView = view;
-        setViewShow(1);
+        showLoading(false);
         mCircleView.setVisibility(View.GONE);
         addView(mCircleView);
     }
 
-    /** 查找内容视图：使用第一个不属于内部刷新头的子视图。 */
+    /** 使用第一个不属于内部刷新头的子视图作为内容。 */
     private void ensureTarget() {
-        if (mTarget == null) {
-            for (int i = 0; i < getChildCount(); i++) {
-                View child = getChildAt(i);
-                if (!child.equals(mCircleView)) {
-                    mTarget = child;
-                    break;
-                }
+        if (base1Target != null) {
+            return;
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child != mCircleView) {
+                base1Target = child;
+                return;
             }
         }
     }
 
-    /** 切换刷新头内容：1 显示静态图标，2 显示加载中的 GIF。 */
-    private void setViewShow(int type) {
-        if (type == 1) {
-            ivLoadData.setVisibility(View.GONE);
-            ivLoadLogo.setVisibility(View.VISIBLE);
-        }
-        if (type == 2) {
-            ivLoadData.setVisibility(View.VISIBLE);
-            ivLoadLogo.setVisibility(View.GONE);
-        }
-    }
 
-    // 内容填满容器的内边距区域，刷新头使用内容宽度和资源指定的高度。
     @Override
     public void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-        if (mTarget == null) {
-            ensureTarget();
-        }
-        if (mTarget == null) {
+        ensureTarget();
+        if (base1Target == null) {
             return;
         }
-        int mTargetW = MeasureSpec.makeMeasureSpec(getMeasuredWidth() - getPaddingLeft() - getPaddingRight(),
-                MeasureSpec.EXACTLY);
-        int mTargetH = MeasureSpec.makeMeasureSpec(getMeasuredHeight() - getPaddingTop() - getPaddingBottom(), MeasureSpec.EXACTLY);
-        mTarget.measure(mTargetW, mTargetH);
-        // 初始刷新头为 GONE，RelativeLayout 不会测量它，必须显式给出尺寸。
-        mCircleView.measure(mTargetW, MeasureSpec.makeMeasureSpec(
-                getResources().getDimensionPixelSize(R.dimen.tools_refresh_trigger_height),
-                MeasureSpec.EXACTLY));
-        mCircleViewIndex = -1;
-        // 记录刷新头索引，供自定义绘制顺序使用。
-        for (int index = 0; index < getChildCount(); index++) {
-            View temp = getChildAt(index);
-            if (temp == mCircleView) {
-                mCircleViewIndex = index;
-                break;
-            }
-        }
+        int contentWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
+        int contentHeight = getMeasuredHeight() - getPaddingTop() - getPaddingBottom();
+        int contentWidthSpec = MeasureSpec.makeMeasureSpec(contentWidth, MeasureSpec.EXACTLY);
+        base1Target.measure(contentWidthSpec, MeasureSpec.makeMeasureSpec(contentHeight, MeasureSpec.EXACTLY));
+        // 刷新头初始为 GONE，仍需显式测量，保证第一次下拉时尺寸正确。
+        mCircleView.measure(contentWidthSpec,
+                MeasureSpec.makeMeasureSpec(-mOriginalOffsetTop, MeasureSpec.EXACTLY));
     }
 
-    // 内容视图保持原位；刷新头水平居中，按当前顶部偏移单独布局。
+    // 内容保持原位，刷新头按顶部偏移独立布局。
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        int width = getMeasuredWidth();
-        int height = getMeasuredHeight();
-        if (getChildCount() == 0) {
+        ensureTarget();
+        if (base1Target == null) {
             return;
         }
-        if (mTarget == null) {
-            ensureTarget();
-        }
-        if (mTarget == null) {
-            return;
-        }
-        View child = mTarget;
-        int childLeft = getPaddingLeft();
-        int childTop = getPaddingTop();
-        int childWidth = width - getPaddingLeft() - getPaddingRight();
-        int childHeight = height - getPaddingTop() - getPaddingBottom();
-        child.layout(childLeft, childTop, childLeft + childWidth, childTop + childHeight);
-        int circleWidth = mCircleView.getMeasuredWidth();
-        int circleHeight = mCircleView.getMeasuredHeight();
-        mCircleView.layout((width / 2 - circleWidth / 2), mCurrentTargetOffsetTop, (width / 2 + circleWidth / 2), mCurrentTargetOffsetTop + circleHeight);
-
+        base1Target.layout(getPaddingLeft(), getPaddingTop(),
+                getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
+        int headerLeft = (getMeasuredWidth() - mCircleView.getMeasuredWidth()) / 2;
+        mCircleView.layout(headerLeft, mCurrentTargetOffsetTop,
+                headerLeft + mCircleView.getMeasuredWidth(),
+                mCurrentTargetOffsetTop + mCircleView.getMeasuredHeight());
     }
-
-    // 调整绘制顺序，使刷新头覆盖在内容上方。
-    @Override
-    protected int getChildDrawingOrder(int childCount, int i) {
-        if (mCircleViewIndex < 0) {
-            return i;
-        } else if (i == childCount - 1) {
-            // 最后绘制刷新头。
-            return mCircleViewIndex;
-        } else if (i >= mCircleViewIndex) {
-            // 刷新头之后的子视图提前一个位置绘制。
-            return i + 1;
-        } else {
-            // 刷新头之前的子视图保持原绘制顺序。
-            return i;
-        }
+    /** 加载时显示 GIF，其他时候显示静态图标。 */
+    private void showLoading(boolean loading) {
+        ivLoadData.setVisibility(loading ? View.VISIBLE : View.GONE);
+        ivLoadLogo.setVisibility(loading ? View.GONE : View.VISIBLE);
     }
 
     //===================原始触摸事件与手势识别===============================================
-    // 内容无法继续向上滚动，且下拉距离超过手势阈值时，拦截并接管拖动。
     @Override
-    public boolean onInterceptTouchEvent(MotionEvent ev) {
+    public boolean onInterceptTouchEvent(MotionEvent event) {
         ensureTarget();
-
-        int action = ev.getActionMasked();
-        int pointerIndex;
-
-        if (mReturningToStart && action == MotionEvent.ACTION_DOWN) {
-            mReturningToStart = false;
-        }
-
-        if (!refreshOpen || !isEnabled() || mReturningToStart || canChildScrollUp() || mRefreshing || mNestedScrollInProgress) {
-            // 当前状态不允许手势刷新，不接管触摸事件。
+        if (base1Target == null || !base1RefreshOpen || !isEnabled() || canChildScrollUp()
+                || base1Refreshing || base1NestedScrollInProgress) {
             return false;
         }
 
-        switch (action) {
+        switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                setTargetOffsetTopAndBottom(mOriginalOffsetTop - mCircleView.getTop());
-                mActivePointerId = ev.getPointerId(0);
+                mCircleView.clearAnimation();
+                setTargetOffsetTopAndBottom(mOriginalOffsetTop - mCurrentTargetOffsetTop);
+                mActivePointerId = event.getPointerId(0);
+                mInitialDownY = event.getY(0);
                 mIsBeingDragged = false;
-
-                pointerIndex = ev.findPointerIndex(mActivePointerId);
-                if (pointerIndex < 0) {
-                    return false;
-                }
-                mInitialDownY = ev.getY(pointerIndex);
                 break;
-
             case MotionEvent.ACTION_MOVE:
-                if (mActivePointerId == INVALID_POINTER) {
-                    Log.e(LOG_TAG, "Got ACTION_MOVE event but don't have an active pointer id.");
-                    return false;
-                }
-
-                pointerIndex = ev.findPointerIndex(mActivePointerId);
+                int pointerIndex = event.findPointerIndex(mActivePointerId);
                 if (pointerIndex < 0) {
                     return false;
                 }
-                float y = ev.getY(pointerIndex);
-                startDragging(y);
+                startDragging(event.getY(pointerIndex));
                 break;
-
             case MotionEvent.ACTION_POINTER_UP:
-                onSecondaryPointerUp(ev);
+                onSecondaryPointerUp(event);
                 break;
-
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 mIsBeingDragged = false;
                 mActivePointerId = INVALID_POINTER;
                 break;
         }
-
         return mIsBeingDragged;
     }
 
-    // 处理已接管的拖动、多指切换与松手，刷新头只响应向下拖动。
     @Override
-    public boolean onTouchEvent(MotionEvent ev) {
-        int action = ev.getActionMasked();
-        int pointerIndex = -1;
-
-        if (mReturningToStart && action == MotionEvent.ACTION_DOWN) {
-            mReturningToStart = false;
-        }
-
-        if (!refreshOpen || !isEnabled() || mReturningToStart || canChildScrollUp() || mRefreshing || mNestedScrollInProgress) {
-            // 当前状态不允许手势刷新，不处理本次触摸事件。
+    public boolean onTouchEvent(MotionEvent event) {
+        ensureTarget();
+        if (base1Target == null || !base1RefreshOpen || !isEnabled() || canChildScrollUp()
+                || base1Refreshing || base1NestedScrollInProgress) {
             return false;
         }
 
-        switch (action) {
+        switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                mActivePointerId = ev.getPointerId(0);
+                mCircleView.clearAnimation();
+                mActivePointerId = event.getPointerId(0);
+                mInitialDownY = event.getY(0);
                 mIsBeingDragged = false;
                 break;
-
             case MotionEvent.ACTION_MOVE: {
-                pointerIndex = ev.findPointerIndex(mActivePointerId);
+                int pointerIndex = event.findPointerIndex(mActivePointerId);
                 if (pointerIndex < 0) {
-                    Log.e(LOG_TAG, "Got ACTION_MOVE event but have an invalid active pointer id.");
+                    Log.e(LOG_TAG, "Invalid active pointer during drag.");
                     return false;
                 }
-
-                float y = ev.getY(pointerIndex);
+                float y = event.getY(pointerIndex);
                 startDragging(y);
-
                 if (mIsBeingDragged) {
-                    float overscrollTop = (y - mInitialMotionY) * DRAG_RATE;
-                    if (overscrollTop > 0) {
-                        // 下拉过程中禁止父容器拦截，避免当前拖动被中断。
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                        moveSpinner(overscrollTop);
-                    } else {
+                    float distance = (y - mInitialMotionY) * DRAG_RATE;
+                    if (distance <= 0) {
                         return false;
                     }
+                    // 防止外层父容器中途接管下拉手势。
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    moveSpinner(distance);
                 }
                 break;
             }
-            case MotionEvent.ACTION_POINTER_DOWN: {
-                pointerIndex = ev.getActionIndex();
-                if (pointerIndex < 0) {
-                    Log.e(LOG_TAG, "Got ACTION_POINTER_DOWN event but have an invalid action index.");
-                    return false;
-                }
-                mActivePointerId = ev.getPointerId(pointerIndex);
-                break;
-            }
-
             case MotionEvent.ACTION_POINTER_UP:
-                onSecondaryPointerUp(ev);
+                onSecondaryPointerUp(event);
                 break;
-
             case MotionEvent.ACTION_UP: {
-                pointerIndex = ev.findPointerIndex(mActivePointerId);
+                int pointerIndex = event.findPointerIndex(mActivePointerId);
                 if (pointerIndex < 0) {
-                    Log.e(LOG_TAG, "Got ACTION_UP event but don't have an active pointer id.");
                     return false;
                 }
-
                 if (mIsBeingDragged) {
-                    float y = ev.getY(pointerIndex);
-                    float overscrollTop = (y - mInitialMotionY) * DRAG_RATE;
-                    mIsBeingDragged = false;
-                    finishSpinner(overscrollTop);
+                    float distance = Math.max(0, (event.getY(pointerIndex) - mInitialMotionY) * DRAG_RATE);
+                    finishSpinner(distance);
                 }
+                mIsBeingDragged = false;
                 mActivePointerId = INVALID_POINTER;
-                return false;
+                break;
             }
             case MotionEvent.ACTION_CANCEL:
+                reset();
                 return false;
         }
-
         return true;
     }
 
-    @Override
-    public void requestDisallowInterceptTouchEvent(boolean b) {
-        if (mEnableLegacyRequestDisallowInterceptTouch && ((android.os.Build.VERSION.SDK_INT < 21 && mTarget instanceof AbsListView) || (mTarget != null && !ViewCompat.isNestedScrollingEnabled(mTarget)))) {
-            // 兼容旧列表或未启用嵌套滚动的内容，保留容器拦截竖向手势的机会。
-            return;
-        }
-        super.requestDisallowInterceptTouchEvent(b);
-    }
-
-    /** 下移距离超过最小阈值后进入拖动状态，并扣除这段识别距离。 */
     private void startDragging(float y) {
-        float yDiff = y - mInitialDownY;
-        if (yDiff > mTouchSlop && !mIsBeingDragged) {
+        if (!mIsBeingDragged && y - mInitialDownY > mTouchSlop) {
             mInitialMotionY = mInitialDownY + mTouchSlop;
             mIsBeingDragged = true;
         }
     }
 
-    /** 多指操作中，当前活动手指抬起时切换到另一触摸点。 */
-    private void onSecondaryPointerUp(MotionEvent ev) {
-        int pointerIndex = ev.getActionIndex();
-        int pointerId = ev.getPointerId(pointerIndex);
-        if (pointerId == mActivePointerId) {
-            // 当前追踪的手指已抬起，选取剩余手指继续追踪。
-            int newPointerIndex = pointerIndex == 0 ? 1 : 0;
-            mActivePointerId = ev.getPointerId(newPointerIndex);
+    // 始终跟踪同一手指；它抬起后切换到另一手指，并保持下拉距离连续。
+    private void onSecondaryPointerUp(MotionEvent event) {
+        int oldIndex = event.getActionIndex();
+        if (event.getPointerId(oldIndex) == mActivePointerId) {
+            int newIndex = oldIndex == 0 ? 1 : 0;
+            float deltaY = event.getY(newIndex) - event.getY(oldIndex);
+            mInitialDownY += deltaY;
+            mInitialMotionY += deltaY;
+            mActivePointerId = event.getPointerId(newIndex);
         }
     }
 
-    //===================内部刷新状态与复位===============================================
-    /** 切换内部刷新状态，并决定刷新头到位后是否通知业务层。 */
-    private void setRefreshing(boolean refreshing, boolean notify) {
-        if (mRefreshing != refreshing) {
-            mNotify = notify;
-            ensureTarget();
-            mRefreshing = refreshing;
-            if (mRefreshing) {
-                animateOffsetToCorrectPosition(mCurrentTargetOffsetTop, mRefreshListener);
-            } else {
-                startScaleDownAnimation(mVanishListener);
-            }
-        }
-    }
-
-    // 松手时根据下拉距离决定触发刷新，还是让刷新头回位。
+    //===================刷新流程：下拉显示===============================================
+    // 原始触摸与嵌套滚动都从这里更新刷新头，统一距离计算和显示方式。
+    // 根据累计下拉距离移动刷新头。
     @Override
-    protected void finishSpinner(float overscrollTop) {
-        if (overscrollTop > mTotalDragDistance) {
-            setRefreshing(true, true /* 到位后触发业务刷新回调 */);
+    protected void moveSpinner(float overscrollTop) {
+        float dragPercent = Math.min(1f, overscrollTop / mTotalDragDistance);
+        // 超过阈值后逐渐增加阻力，最多额外拉出一个刷新距离。
+        float extraDistance = Math.max(0, overscrollTop - mTotalDragDistance);
+        float tension = Math.min(extraDistance / mTotalDragDistance, 2f) / 4f;
+        float extraMove = mTotalDragDistance * (tension - tension * tension) * 4f;
+        int targetY = mOriginalOffsetTop + (int) (mTotalDragDistance * dragPercent + extraMove);
+
+        mCircleView.setVisibility(View.VISIBLE);
+        setAnimationProgress(1f);
+        setTargetOffsetTopAndBottom(targetY - mCurrentTargetOffsetTop);
+    }
+
+    //===================刷新流程：松手判断===============================================
+    // 超过阈值则停留并通知刷新，否则回到初始位置并隐藏。
+    @Override
+    protected void finishSpinner(float distance) {
+        base1Refreshing = distance > mTotalDragDistance;
+        if (base1Refreshing) {
+            showLoading(true);
+            animateOffsetToPosition(mOriginalOffsetTop + mTotalDragDistance, mRefreshListener);
         } else {
-            // 未超过刷新阈值，取消本次刷新并回位。
-            mRefreshing = false;
-            Animation.AnimationListener listener = null;
-            if (!mScale) {
-                listener = new Animation.AnimationListener() {
-
-                    @Override
-                    public void onAnimationStart(Animation animation) {
-                    }
-
-                    @Override
-                    public void onAnimationEnd(Animation animation) {
-                        if (!mScale) {
-                            startScaleDownAnimation(null);
-                        }
-                    }
-
-                    @Override
-                    public void onAnimationRepeat(Animation animation) {
-                    }
-
-                };
-            }
-            animateOffsetToStartPosition(mCurrentTargetOffsetTop, listener);
+            // 未达到阈值，回到初始位置后直接隐藏并复位。
+            animateOffsetToPosition(mOriginalOffsetTop, mResetListener);
         }
     }
 
-    /** 清理刷新和嵌套滚动状态，隐藏刷新头并恢复静态图标。 */
-    void reset() {
-        mRefreshing = false;
-        mNotify = false;
-        mNestedScrollInProgress = false;
-        mTotalUnconsumed = 0;
+    //===================刷新流程：刷新完成与复位===============================================
+    /** 主动显示刷新状态，不触发业务回调；刷新完成后传入 false。 */
+    public void setRefreshing(boolean refreshing) {
+        if (base1Refreshing == refreshing) {
+            return;
+        }
+        base1Refreshing = refreshing;
+        mCircleView.clearAnimation();
+        if (refreshing) {
+            mCircleView.setVisibility(View.VISIBLE);
+            setAnimationProgress(1f);
+            showLoading(true);
+            int targetTop = mOriginalOffsetTop + mTotalDragDistance;
+            setTargetOffsetTopAndBottom(targetTop - mCurrentTargetOffsetTop);
+        } else {
+            startScaleDownAnimation();
+        }
+    }
+
+    /** 返回当前是否处于刷新状态。 */
+    public boolean isRefreshing() {
+        return base1Refreshing;
+    }
+
+    // 刷新完成、回弹结束、手势取消或离开窗口时，统一清理状态和恢复刷新头。
+    private void reset() {
+        base1Refreshing = false;
+        base1NestedScrollInProgress = false;
+        base1TotalUnconsumed = 0;
+        mIsBeingDragged = false;
+        mActivePointerId = INVALID_POINTER;
+        // 父类构造过程中也可能调用 setEnabled，此时刷新头尚未创建。
+        if (mCircleView == null) {
+            return;
+        }
+        stopNestedScroll();
         mCircleView.clearAnimation();
         mCircleView.setVisibility(View.GONE);
-        setViewShow(1);
+        showLoading(false);
+        setAnimationProgress(1f);
+        setTargetOffsetTopAndBottom(mOriginalOffsetTop - mCurrentTargetOffsetTop);
+    }
 
-        // 缩放模式将刷新头缩至不可见，位移模式将其移回初始位置。
-        if (mScale) {
+    //===================刷新流程：动画与位置更新===============================================
+    // 刷新到位与取消回位共用同一段位移动画，通过监听器决定结束后的动作。
+    private void animateOffsetToPosition(int targetTop, Animation.AnimationListener listener) {
+        int from = mCurrentTargetOffsetTop;
+        Animation animation = new Animation() {
+            @Override
+            protected void applyTransformation(float progress, Transformation transformation) {
+                int top = from + (int) ((targetTop - from) * progress);
+                setTargetOffsetTopAndBottom(top - mCurrentTargetOffsetTop);
+            }
+        };
+        animation.setDuration(OFFSET_ANIMATION_DURATION);
+        animation.setInterpolator(mDecelerateInterpolator);
+        animation.setAnimationListener(listener);
+        mCircleView.clearAnimation();
+        mCircleView.startAnimation(animation);
+    }
 
-            setAnimationProgress(0 /* 缩放比例为零，刷新头不可见 */);
-        } else {
-            setTargetOffsetTopAndBottom(mOriginalOffsetTop - mCurrentTargetOffsetTop);
-        }
+    private void startScaleDownAnimation() {
+        Animation animation = new Animation() {
+            @Override
+            protected void applyTransformation(float progress, Transformation transformation) {
+                setAnimationProgress(1f - progress);
+            }
+        };
+        animation.setDuration(SCALE_DOWN_DURATION);
+        animation.setAnimationListener(mResetListener);
+        mCircleView.startAnimation(animation);
+    }
+
+    // 设置刷新头的缩放比例，供拖动及刷新动画共用。
+    private void setAnimationProgress(float progress) {
+        mCircleView.setScaleX(progress);
+        mCircleView.setScaleY(progress);
+    }
+
+    // 移动刷新头并同步顶部位置，避免动画与嵌套滚动各自维护一份偏移。
+    private void setTargetOffsetTopAndBottom(int offset) {
+        mCircleView.bringToFront();
+        ViewCompat.offsetTopAndBottom(mCircleView, offset);
         mCurrentTargetOffsetTop = mCircleView.getTop();
     }
 
-    //===================刷新头位移与回弹动画===============================================
-    // 触发刷新后，将刷新头从当前位置移动到刷新停留位置。
-    private void animateOffsetToCorrectPosition(int from, AnimationListener listener) {
-        mFrom = from;
-        mAnimateToCorrectPosition.reset();
-        mAnimateToCorrectPosition.setDuration(ANIMATE_TO_TRIGGER_DURATION);
-        mAnimateToCorrectPosition.setInterpolator(mDecelerateInterpolator);
-        mCircleView.clearAnimation();
-        mCircleView.startAnimation(mAnimateToCorrectPosition);
-        mAnimateToCorrectPosition.setAnimationListener(listener);
-    }
-
-    // 未触发刷新时回位；缩放分支目前只记录起始状态。
-    private void animateOffsetToStartPosition(int from, AnimationListener listener) {
-        if (mScale) {
-            // 记录缩放回位所需的起始位置和比例。
-            startScaleDownReturnToStartAnimation(from, listener);
-        } else {
-            // 位移模式通过动画将刷新头移回初始位置。
-            mFrom = from;
-            mAnimateToStartPosition.reset();
-            mAnimateToStartPosition.setDuration(ANIMATE_TO_START_DURATION);
-            mAnimateToStartPosition.setInterpolator(mDecelerateInterpolator);
-            mCircleView.clearAnimation();
-            mCircleView.startAnimation(mAnimateToStartPosition);
+    //===================动画监听器===============================================
+    // 手势触发的到位动画监听器；动画结束且仍在刷新时通知业务层，主动刷新不使用它。
+    private final Animation.AnimationListener mRefreshListener = new Animation.AnimationListener() {
+        @Override
+        public void onAnimationStart(Animation animation) {
         }
-    }
 
-    /** 按动画进度从 mFrom 移动到刷新头的初始顶部位置。 */
-    void moveToStart(float interpolatedTime) {
-        int targetTop = (mFrom + (int) ((mOriginalOffsetTop - mFrom) * interpolatedTime));
-        int offset = targetTop - mCircleView.getTop();
-        setTargetOffsetTopAndBottom(offset);
-    }
+        @Override
+        public void onAnimationRepeat(Animation animation) {
+        }
 
-    /** 缩小并隐藏刷新头；当前固定使用消失监听器，在动画结束后复位。 */
-    void startScaleDownAnimation(Animation.AnimationListener listener) {
-        mScaleDownAnimation = new Animation() {
-            @Override
-            public void applyTransformation(float interpolatedTime, Transformation t) {
-                setAnimationProgress(1 - interpolatedTime);
+        @Override
+        public void onAnimationEnd(Animation animation) {
+            if (base1Refreshing && mListener != null) {
+                mListener.onRefresh();
             }
-        };
-        mScaleDownAnimation.setDuration(SCALE_DOWN_DURATION);
-        mCircleView.clearAnimation();
-        mCircleView.startAnimation(mScaleDownAnimation);
-        mScaleDownAnimation.setAnimationListener(mVanishListener);
+        }
+    };
 
-    }
+    // 取消刷新后的回位动画、刷新结束后的缩小动画共用；结束且未在刷新时隐藏刷新头并复位。
+    private final Animation.AnimationListener mResetListener = new Animation.AnimationListener() {
+        @Override
+        public void onAnimationStart(Animation animation) {
+        }
 
-    // 当前仅记录起始位置和缩放比例，尚未创建或启动缩放回位动画。
-    private void startScaleDownReturnToStartAnimation(int from, Animation.AnimationListener listener) {
-        mFrom = from;
-        mStartingScale = mCircleView.getScaleX();
+        @Override
+        public void onAnimationRepeat(Animation animation) {
+        }
 
-    }
-
-    /** 判断动画是否已经开始且尚未结束。 */
-    private boolean isAnimationRunning(Animation animation) {
-        return animation != null && animation.hasStarted() && !animation.hasEnded();
-    }
+        @Override
+        public void onAnimationEnd(Animation animation) {
+            if (!base1Refreshing) {
+                reset();
+            }
+        }
+    };
 }

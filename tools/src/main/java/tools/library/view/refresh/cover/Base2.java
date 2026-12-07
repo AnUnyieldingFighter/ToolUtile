@@ -26,24 +26,8 @@ import androidx.core.view.ViewCompat;
 
 /** 第二版嵌套滚动接口：筛选滚动类型，复用 Base1 的状态和第一版处理。 */
 abstract class Base2 extends Base1 implements NestedScrollingParent2, NestedScrollingChild2 {
-    //===================仅 Base2 使用的属性====================================
-    // 第二版回调转调第三版时使用，本类自行创建和复用。
-    private final int[] mNestedScrollingV2ConsumedCompat = new int[2];
-
-    public Base2(Context context) {
-        super(context);
-    }
-
     public Base2(Context context, AttributeSet attrs) {
         super(context, attrs);
-    }
-
-    public Base2(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-    }
-
-    public Base2(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
-        super(context, attrs, defStyleAttr, defStyleRes);
     }
 
     //===================NestedScrollingParent2 中的方法===============================================
@@ -56,11 +40,7 @@ abstract class Base2 extends Base1 implements NestedScrollingParent2, NestedScro
     // child 为本容器的直接子视图，target 为实际发起滚动的内容视图，axes 为滚动方向。
     @Override
     public boolean onStartNestedScroll(View child, View target, int axes, int type) {
-        if (type == ViewCompat.TYPE_TOUCH) {
-            return onStartNestedScroll(child, target, axes);
-        } else {
-            return false;
-        }
+        return type == ViewCompat.TYPE_TOUCH && onStartNestedScroll(child, target, axes);
     }
 
     // 接收触摸滚动时，调用第一版方法记录目标视图并初始化滚动状态。
@@ -80,11 +60,13 @@ abstract class Base2 extends Base1 implements NestedScrollingParent2, NestedScro
         }
     }
 
-    // 将滚动距离和类型转交原有第三版方法，复用兼容数组记录消费距离。
+    // 触摸滚动沿用第一版入口，由它统一转交第三版并复用兼容数组。
     // dxConsumed、dyConsumed 为内容视图已消费的距离，dxUnconsumed、dyUnconsumed 为剩余距离。
     @Override
     public void onNestedScroll(View target, int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed, int type) {
-        onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, type, mNestedScrollingV2ConsumedCompat);
+        if (type == ViewCompat.TYPE_TOUCH) {
+            onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed);
+        }
     }
 
     // 触摸滚动结束时，调用第一版方法完成刷新或回弹并结束嵌套滚动。
@@ -94,8 +76,6 @@ abstract class Base2 extends Base1 implements NestedScrollingParent2, NestedScro
             onStopNestedScroll(target);
         }
     }
-
-
 
     //===================NestedScrollingChild2 中的方法=====================================
     // 本容器同时作为外层父容器的子视图，向外层传递滚动。
@@ -121,11 +101,12 @@ abstract class Base2 extends Base1 implements NestedScrollingParent2, NestedScro
         return type == ViewCompat.TYPE_TOUCH && dispatchNestedPreScroll(dx, dy, consumed, offsetInWindow);
     }
 
-    // 将触摸滚动后的已消费、未消费距离转发给外层父容器。
+    // 触摸滚动复用 Base1 的五参数方法，向外层父容器转发滚动距离。
     // offsetInWindow 用于接收回调前后本容器在窗口中的位置变化。
     @Override
     public boolean dispatchNestedScroll(int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed, int[] offsetInWindow, int type) {
-        return type == ViewCompat.TYPE_TOUCH && mNestedScrollingChildHelper.dispatchNestedScroll(dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, offsetInWindow, type);
+        return type == ViewCompat.TYPE_TOUCH
+                && dispatchNestedScroll(dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, offsetInWindow);
     }
 
     // 仅在触摸滚动结束时，通知外层父容器并解除连接。
