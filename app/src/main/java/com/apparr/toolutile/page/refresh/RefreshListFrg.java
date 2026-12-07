@@ -10,9 +10,9 @@ import com.apparr.toolutile.R;
 import tools.library.view.refresh.line.RefreshLayoutLine;
 
 /**
- *
- * Tab：列表。
- * RefreshLl + RecyclerView 列表刷新用例。
+ * Tab：线性刷新。
+ * RefreshLayoutLine + RecyclerView 列表刷新用例。
+ * 与“线性刷新2”使用相同的数据和操作，可对比下拉、回弹及刷新中的收放行为。
  */
 public class RefreshListFrg extends BaseRefreshFrg {
     private RefreshLayoutLine refresh;
@@ -27,6 +27,7 @@ public class RefreshListFrg extends BaseRefreshFrg {
         RecyclerView list = view.findViewById(R.id.refresh_demo_list);
         bindList(list);
         refresh.setRecyclerViewTag(list);
+        // 下拉达到阈值松手，或主动展开完成后，统一发起模拟请求。
         refresh.setOnRefreshListener(this::requestData);
     }
 

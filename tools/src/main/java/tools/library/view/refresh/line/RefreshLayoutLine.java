@@ -64,10 +64,6 @@ public class RefreshLayoutLine extends BaseRefreshLl {
         this.obtTag = obtTag;
     }
 
-    // 暂未接入 CoordinatorLayout 刷新，保留入口但不作为有效刷新目标。
-    public void setCoordinatorLayoutTag(CoordinatorLayout obtTag) {
-        this.obtTag = obtTag;
-    }
 
     @Override
     protected boolean isStartNestedScroll(View child, View target, int nestedScrollAxes) {

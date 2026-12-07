@@ -17,7 +17,6 @@ navigationFragment = "2.6.0" # Navigation 的 Fragment 导航支持库版本
 navigationUi = "2.6.0" # Navigation 与界面组件联动库版本
 coordinatorlayout = "1.2.0"
 glide = "4.16.0"
-robolectric = "4.16"
 
 # 依赖库定义：左侧是别名；group 是组织标识，name 是库名，version.ref 指向上方版本号。
 # 别名中的连字符在 Kotlin DSL 中转换为点，例如 espresso-core 对应 libs.espresso.core。
@@ -26,7 +25,6 @@ robolectric = "4.16"
 [libraries]
 coordinatorlayout = { group = "androidx.coordinatorlayout", name = "coordinatorlayout", version.ref = "coordinatorlayout" }
 glide = { group = "com.github.bumptech.glide", name = "glide", version.ref = "glide" }
-robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 # JUnit：本地单元测试，例如 testImplementation(libs.junit)
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 # AndroidX JUnit：在设备/模拟器上运行测试，例如 androidTestImplementation(libs.ext.junit)

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tools.library.view.refresh.line.RefreshLayoutLine2 xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@id/refresh_demo_layout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- 首位刷新头默认隐藏，展开高度会将下方列表向下推。 -->
+    <tools.library.view.refresh.head.RefreshHeadView
+        android:id="@id/tools_refresh_head"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
+    <!-- 列表占据剩余空间，由 Fragment 指定为刷新内容视图。 -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@id/refresh_demo_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="16dp" />
+</tools.library.view.refresh.line.RefreshLayoutLine2>

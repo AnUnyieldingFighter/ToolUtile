@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentTransaction;
 import com.apparr.toolutile.R;
 import com.apparr.toolutile.page.refresh.RefreshCoordinatorFrg;
 import com.apparr.toolutile.page.refresh.RefreshListFrg;
+import com.apparr.toolutile.page.refresh.RefreshLine2Frg;
 import com.apparr.toolutile.page.refresh.RefreshOverlayFrg;
 import com.apparr.toolutile.page.refresh.RefreshScrollFrg;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -29,7 +30,7 @@ public class RefreshAct extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
-            selectedMode = Math.max(0, Math.min(3, savedInstanceState.getInt("mode")));
+            selectedMode = Math.max(0, Math.min(4, savedInstanceState.getInt("mode")));
         }
         setContentView(R.layout.act_refresh);
         View root = findViewById(R.id.refresh_demo_root);
@@ -50,6 +51,7 @@ public class RefreshAct extends AppCompatActivity {
         tabs.addTab(tabs.newTab().setText(R.string.refresh_demo_scroll));
         tabs.addTab(tabs.newTab().setText(R.string.refresh_demo_coordinator));
         tabs.addTab(tabs.newTab().setText(R.string.refresh_demo_overlay));
+        tabs.addTab(tabs.newTab().setText(R.string.refresh_demo_line2));
         tabs.selectTab(tabs.getTabAt(selectedMode));
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override
@@ -101,6 +103,8 @@ public class RefreshAct extends AppCompatActivity {
                 return new RefreshCoordinatorFrg();
             case 3:
                 return new RefreshOverlayFrg();
+            case 4:
+                return new RefreshLine2Frg();
             default:
                 throw new IllegalArgumentException("Unknown refresh page: " + mode);
         }
