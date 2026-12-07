@@ -30,6 +30,17 @@ import androidx.core.view.ViewCompat;
 
 /**
  * 第一版嵌套滚动接口，管理滚动连接、消费距离和各版共用的状态。
+ *
+ * 嵌套滚动（子视图发起，父容器响应）：
+ * 1. startNestedScroll       -> onStartNestedScroll、onNestedScrollAccepted：询问父容器是否接收，接收后初始化滚动状态。
+ * 2. dispatchNestedPreScroll -> onNestedPreScroll：子视图滚动前，先让父容器消费部分距离。
+ * 3. dispatchNestedScroll    -> onNestedScroll：通知父容器子视图已消费和剩余未消费的距离。
+ * 4. dispatchNestedPreFling  -> onNestedPreFling：惯性滑动前，询问父容器是否优先消费。
+ * 5. dispatchNestedFling     -> onNestedFling：通知惯性滑动速度，以及子视图是否消费；不是传递剩余滑动距离。
+ * 6. stopNestedScroll        -> onStopNestedScroll：结束嵌套滚动，清理状态和连接。
+ *
+ * 本类同时承担两种角色：通过 onNested... 接收内容视图的滚动通知，
+ * 再通过 startNestedScroll、dispatchNested... 和 stopNestedScroll 与外层父容器协作。
  */
 abstract class Base1 extends RelativeLayout implements NestedScrollingParent, NestedScrollingChild {
     //===================仅 Base1 使用的属性====================================
