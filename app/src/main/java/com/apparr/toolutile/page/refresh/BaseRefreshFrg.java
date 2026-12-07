@@ -120,7 +120,7 @@ public abstract class BaseRefreshFrg extends Fragment implements MenuProvider {
         this.rows = rows;
     }
 
-    /** 以 1.5 秒延迟模拟请求；真实接入时替换为数据层调用。 */
+    /** 以 30 秒延迟模拟请求；真实接入时替换为数据层调用。 */
     protected final void requestData() {
         if (loading || getView() == null) {
             return;
@@ -128,7 +128,7 @@ public abstract class BaseRefreshFrg extends Fragment implements MenuProvider {
         loading = true;
         showStatus();
         requireActivity().invalidateMenu();
-        handler.postDelayed(completeRefresh, 1500L);
+        handler.postDelayed(completeRefresh, 30_000L);
     }
 
     private void showData() {

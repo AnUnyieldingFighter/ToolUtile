@@ -42,7 +42,7 @@ import tools.library.view.refresh.listener.OnRefreshListener;
  * 支持 RecyclerView、NestedScrollView 和自定义刷新头。
  * 嵌套滚动流程全部继承 Base1/2/3，本类只实现抽象方法，负责刷新头和刷新动画。
  * 使用前通过 setRecyclerViewTag 或 setScrollViewTag 指定内容视图。
- * 刷新中不接收新的嵌套滚动，惯性事件由父类向外层转发。
+ * 刷新中优先收放刷新头，并根据松手惯性继续收起或展开。
  */
 public class RefreshLayoutLine2 extends Base3 {
     //===================刷新头与状态====================================
@@ -117,7 +117,9 @@ public class RefreshLayoutLine2 extends Base3 {
 
     @Override
     protected boolean isRefreshOpen() {
-        return mRefreshOpen && mTargetView != null && mHeadAnimator == null;
+        // 刷新中的惯性收放不阻断新手势；拖动时从动画当前高度继续。
+        return mRefreshOpen && mTargetView != null
+                && (mHeadAnimator == null || stateType == STATE.Refresh);
     }
 
     public void setOnRefreshListener(@Nullable OnRefreshListener listener) {
@@ -129,17 +131,31 @@ public class RefreshLayoutLine2 extends Base3 {
         return mTargetView == null || mTargetView.canScrollVertically(-1);
     }
 
+    // 刷新头高度已经过阻力换算，除以阻力系数后还原为父类使用的有效下拉距离。
+    @Override
+    protected float getPullDistance() {
+        return getHeadViewHeight() / getDragCoefficient();
+    }
+
     //===================父类抽象入口：下拉与松手====================================
     // pullDistance 是当前有效下拉距离，单位为 px；向下拉时增大，向上收回时减小，不是总路程。
     @Override
     protected void moveSpinner(float pullDistance) {
         ensureHeadView();
-        if (stateType != STATE.Init && stateType != STATE.Refresh) {
+        if (stateType == STATE.Refresh) {
+            // 新拖动接替惯性动画，避免动画和手势同时修改刷新头高度。
+            cancelHeadAnimation();
+        } else if (mHeadAnimator != null || stateType != STATE.Init) {
+            // Base3 已记录本次剩余距离；动画期间不保留它，避免动画结束后刷新头突然跳高。
+            base1TotalDistance = 0;
             return;
         }
         int maxHeight = stateType == STATE.Refresh ? loadViewHeight : headViewHeight;
         float distance = Math.min(pullDistance, maxHeight / getDragCoefficient());
-        setViewParams((int) (distance * getDragCoefficient()) - getHeadViewHeight());
+        // 刷新中已在 Base1 按每帧位移取整，此处只消除距离反算产生的浮点误差。
+        int height = stateType == STATE.Refresh
+                ? Math.round(distance * getDragCoefficient()) : (int) (distance * getDragCoefficient());
+        setViewParams(height - getHeadViewHeight());
         // 超过最大高度的距离不保留，避免回拉时出现一段刷新头不动的空行程。
         base1TotalDistance = distance;
     }
@@ -148,12 +164,14 @@ public class RefreshLayoutLine2 extends Base3 {
     // 与 RefreshLayoutLine 一致，以经过阻力换算后的刷新头高度判断，达到阈值即可刷新。
     @Override
     protected void finishSpinner(float pullDistance) {
+        // 刷新中的收放只改变显示高度，松手不结束刷新，也不重复发起请求。
         if (stateType != STATE.Init || rlRootLoad == null) {
             return;
         }
         boolean refresh = mRefreshOpen && isEnabled() && getHeadViewHeight() >= loadViewHeight;
         stateType = refresh ? STATE.AminRebound_Refresh : STATE.AminRebound_Init;
-        animateHeadTo(refresh ? loadViewHeight : 0, reboundDuration(), () -> {
+        int targetHeight = refresh ? loadViewHeight : 0;
+        animateHeadTo(targetHeight, reboundDuration(targetHeight), () -> {
             stateType = refresh ? STATE.Refresh : STATE.Init;
             if (refresh) {
                 setOnRefresh();
@@ -161,6 +179,22 @@ public class RefreshLayoutLine2 extends Base3 {
                 setRefreshEnd();
             }
         });
+    }
+
+    // 与 RefreshLayoutLine 一致：刷新中向上甩动收起，向下甩动展开，不重复触发刷新。
+    @Override
+    protected boolean flingSpinner(float velocityY) {
+        if (!isRefreshOpen() || !isEnabled() || stateType != STATE.Refresh || velocityY == 0) {
+            return false;
+        }
+        int targetHeight = velocityY > 0 ? 0 : loadViewHeight;
+        if (getHeadViewHeight() == targetHeight) {
+            return false;
+        }
+        animateHeadTo(targetHeight, reboundDuration(targetHeight), () -> {
+            base1TotalDistance = getPullDistance();
+        });
+        return true;
     }
 
     //===================主动刷新、结束刷新与回调====================================
@@ -184,7 +218,7 @@ public class RefreshLayoutLine2 extends Base3 {
         cancelHeadAnimation();
         stateType = STATE.RefreshEnd_Init;
         base1TotalDistance = 0;
-        animateHeadTo(0, reboundDuration(), () -> {
+        animateHeadTo(0, reboundDuration(0), () -> {
             stateType = STATE.Init;
             setRefreshEnd();
         });
@@ -196,6 +230,8 @@ public class RefreshLayoutLine2 extends Base3 {
     }
 
     protected void setOnRefresh() {
+        // 主动刷新可能在已有手势中展开，后续上推也要从当前刷新头位置继续。
+        base1TotalDistance = getPullDistance();
         if (rlRootLoad instanceof RefreshHeadView) {
             ((RefreshHeadView) rlRootLoad).setLoading();
         }
@@ -205,12 +241,14 @@ public class RefreshLayoutLine2 extends Base3 {
     }
 
     protected void setRefreshEnd() {
+        base1TotalDistance = 0;
         if (rlRootLoad instanceof RefreshHeadView) {
             ((RefreshHeadView) rlRootLoad).setCompleted();
         }
     }
 
     //===================高度、阻力与动画====================================
+    @Override
     protected float getDragCoefficient() {
         return 0.4f;
     }
@@ -231,8 +269,8 @@ public class RefreshLayoutLine2 extends Base3 {
         return height;
     }
 
-    private long reboundDuration() {
-        return Math.max(80L, Math.min(260L, getHeadViewHeight() / 2L));
+    private long reboundDuration(int targetHeight) {
+        return Math.max(80L, Math.min(260L, Math.abs(targetHeight - getHeadViewHeight()) / 2L));
     }
 
     private void animateHeadTo(int height, long duration, Runnable completed) {

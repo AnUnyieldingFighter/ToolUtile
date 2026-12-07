@@ -57,6 +57,9 @@ abstract class Base1 extends LinearLayout implements NestedScrollingParent, Nest
     // 本次嵌套滚动中，当前剩余的有效下拉距离 比如：下拉 50px，再上推收回 20px，它就是 30px，不是总路程 70px
     protected float base1TotalDistance;
 
+    // 刷新中逐帧换算阻力后的小数余量，与 RefreshLayoutLine 一样保留慢速拖动的不足 1px 部分。
+    private float base1DragMoveRemainder;
+
     //===================各层共用的嵌套滚动属性====================================
     // 作为外层父容器的子视图时，管理嵌套滚动连接并转发事件；三版协议共用同一个实例。
     protected NestedScrollingChildHelper base1NestedScrollingChildHelper;
@@ -90,23 +93,32 @@ abstract class Base1 extends LinearLayout implements NestedScrollingParent, Nest
 
     //在此可以判断参数target是哪一个子view以及滚动的方向，然后决定是否要配合其进行嵌套滚动
     //返回true 表示要配合子view做出响应
-    //本类在允许刷新、控件已启用、未处于刷新状态，且包含垂直方向时接收滚动。
+    //本类在允许刷新、控件已启用，且包含垂直方向时接收滚动；刷新中也可收放刷新头。
     @Override
     public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
-        return isRefreshOpen() && viewGroup.isEnabled() && !isRefreshing()
+        return isRefreshOpen() && viewGroup.isEnabled()
                 && (nestedScrollAxes & ViewCompat.SCROLL_AXIS_VERTICAL) != 0;
     }
 
-    // 由 RefreshLayoutCover 返回手势刷新开关，本类只查询，不保存开关状态。
+    // 由具体容器返回手势刷新开关，本类只查询，不保存开关状态。
     protected abstract boolean isRefreshOpen();
 
-    // 由 RefreshLayoutCover 返回当前刷新状态，本类只查询，不保存刷新状态。
+    // 由具体容器返回当前刷新状态，本类只查询，不保存刷新状态。
     protected abstract boolean isRefreshing();
+
+    // 返回当前刷新头对应的有效下拉距离，单位为 px；由具体容器换算拖动阻力。
+    protected abstract float getPullDistance();
+
+    // 具体容器提供拖动阻力，用于刷新中逐帧换算收放距离。
+    protected abstract float getDragCoefficient();
+
+    // 内容是否还能向上滚动；第一版预滚动和第三版剩余距离处理共用此判断。
+    public abstract boolean canChildScrollUp();
 
     /**
      * 是嵌套滑动的「初始化回调」，在 onStartNestedScroll 返回 true 后触发，核心做状态初始化；
      * 不是处理滑动事件，而是初始化状态。
-     * 本类记录滚动方向、清空当前有效下拉距离、标记滚动开始，并向外层父容器发起嵌套滚动。
+     * 本类记录滚动方向、初始化当前有效下拉距离、标记滚动开始，并向外层父容器发起嵌套滚动。
      *
      * @param child  父 View 的直接子 View，不一定是 target 的直接父级。
      *               比如 ParentLayout -> ChildLayout -> RecyclerView，child 是 ChildLayout，target 是 RecyclerView；
@@ -119,7 +131,9 @@ abstract class Base1 extends LinearLayout implements NestedScrollingParent, Nest
     public void onNestedScrollAccepted(View child, View target, int axes) {
         base1NestedScrollingParentHelper.onNestedScrollAccepted(child, target, axes);
         startNestedScroll(axes & ViewCompat.SCROLL_AXIS_VERTICAL);
-        base1TotalDistance = 0;
+        // 刷新中从当前展开位置继续收放，避免新手势清零后无法上推或下拉时突然跳动。
+        base1TotalDistance = isRefreshing() ? getPullDistance() : 0;
+        base1DragMoveRemainder = 0;
         base1IsScroll = true;
     }
 
@@ -127,11 +141,25 @@ abstract class Base1 extends LinearLayout implements NestedScrollingParent, Nest
     //在子视图消费滚动之前调用
     //做出相应的处理把处理完后的结果通过 consumed 传给子 view。
     //前3个为输入参数，最后一个是输出参数；dy 正数：子 View 内容向上滚动；负数：子 View 内容向下滚动。
-    //本类优先收回已拉出的刷新头，再将剩余距离交给外层父容器。
+    //刷新中与 RefreshLayoutLine 一致，在预滚动阶段优先收放刷新头。
+    //参与收放时消费完整 dy，即使本次到达高度边界，也不让内容视图在同一帧额外滚动。
+    //未刷新时优先收回已拉出的刷新头，再将剩余距离交给外层父容器。
     //consumed[0]、consumed[1] 分别记录本次消费的水平、垂直距离，单位为像素。
     @Override
     public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {
-        if (dy > 0 && base1TotalDistance > 0) {
+        if (isRefreshOpen() && isRefreshing()) {
+            // 接收手势后，惯性动画可能仍改变高度，以上推这一帧的实际展开距离为准。
+            if ((dy > 0 && getPullDistance() > 0) || (dy < 0 && !canChildScrollUp())) {
+                // 按本帧位移取整并保留余量，避免直接截断总高度导致上推 1px 就少显示 1px。
+                float coefficient = getDragCoefficient();
+                float move = dy * coefficient + base1DragMoveRemainder;
+                int pixels = (int) move;
+                base1DragMoveRemainder = move - pixels;
+                base1TotalDistance = Math.max(0, getPullDistance() - pixels / coefficient);
+                moveSpinner(base1TotalDistance);
+                consumed[1] = dy;
+            }
+        } else if (isRefreshOpen() && dy > 0 && base1TotalDistance > 0) {
             float distance = Math.min(dy, base1TotalDistance);
             consumed[1] = (int) distance;
             base1TotalDistance -= distance;
@@ -158,31 +186,37 @@ abstract class Base1 extends LinearLayout implements NestedScrollingParent, Nest
     }
 
     /**
-     * 在子 View 处理惯性滑动之前调用，本类询问外层父容器是否优先消费。
+     * 在子 View 处理惯性滑动之前调用，刷新头可见时先尝试收放，再询问外层父容器。
      *
      * @param target    触发 fling 事件的子 View，比如 RecyclerView、NestedScrollView。
      * @param velocityX 水平方向的 fling 速度（单位：像素 / 秒）。
      * @param velocityY 垂直方向的 fling 速度（单位：像素 / 秒）。
      *                  正数：子 View 内容向上滚动；负数：子 View 内容向下滚动。
-     * @return 返回 true 表示父 View 处理了，子 View 不再处理。
+     * @return 返回 true 表示刷新头或外层父容器已处理，子 View 不再处理。
      */
     @Override
     public boolean onNestedPreFling(View target, float velocityX, float velocityY) {
+        if (getPullDistance() > 0 && flingSpinner(velocityY)) {
+            return true;
+        }
         return dispatchNestedPreFling(velocityX, velocityY);
     }
 
     /**
-     * 当惯性嵌套滚动时被调用，本类向外层父容器转发速度及子 View 的消费状态。
+     * 子 View 未消费惯性滑动时，先尝试收放刷新头，再向外层父容器转发。
      *
      * @param target    触发 fling 事件的子 View，比如 RecyclerView、NestedScrollView。
      * @param velocityX 水平方向的 fling 速度（单位：像素 / 秒）。
      * @param velocityY 垂直方向的 fling 速度（单位：像素 / 秒）。
      *                  正数：子 View 内容向上滚动；负数：子 View 内容向下滚动。
      * @param consumed  true 表示子 View 消费了此次 fling；false 表示未消费，不代表剩余滑动距离。
-     * @return 返回 true 表示外层父容器消费了此次 fling。
+     * @return 返回 true 表示刷新头或外层父容器消费了此次 fling。
      */
     @Override
     public boolean onNestedFling(View target, float velocityX, float velocityY, boolean consumed) {
+        if (!consumed && flingSpinner(velocityY)) {
+            return true;
+        }
         return dispatchNestedFling(velocityX, velocityY, consumed);
     }
 
@@ -192,6 +226,7 @@ abstract class Base1 extends LinearLayout implements NestedScrollingParent, Nest
     public void onStopNestedScroll(View target) {
         base1NestedScrollingParentHelper.onStopNestedScroll(target);
         base1IsScroll = false;
+        base1DragMoveRemainder = 0;
         if (base1TotalDistance > 0) {
             finishSpinner(base1TotalDistance);
             base1TotalDistance = 0;
@@ -280,10 +315,11 @@ abstract class Base1 extends LinearLayout implements NestedScrollingParent, Nest
     protected void reset() {
         base1IsScroll = false;
         base1TotalDistance = 0;
+        base1DragMoveRemainder = 0;
     }
 
     //===================刷新流程入口，由具体容器实现====================================
-    //只要指定了刷新目标、刷新开关开启、控件启用且未在刷新，即使 onInterceptTouchEvent() 不接管
+    //只要指定了刷新目标、刷新开关开启、控件启用，即使 onInterceptTouchEvent() 不接管
     //RecyclerView / NestedScrollView 到顶后重新下拉
     //  → 子视图继续处理手势
     //  → 发起嵌套滚动，父类接受
@@ -317,5 +353,8 @@ abstract class Base1 extends LinearLayout implements NestedScrollingParent, Nest
     //结束时按剩余距离判断刷新或回弹，不按曾经拉到的最大距离判断。
     protected abstract void finishSpinner(float pullDistance);
 
+    // 刷新中根据惯性方向收放刷新头；velocityY > 0 收起，< 0 展开，返回是否消费。
+    // 具体容器负责判断刷新状态和执行动画，本类只转交惯性速度。
+    protected abstract boolean flingSpinner(float velocityY);
 
 }

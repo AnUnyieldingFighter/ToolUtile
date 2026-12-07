@@ -13,7 +13,7 @@ import tools.library.view.refresh.line.RefreshLayoutLine2;
  * Tab：线性刷新2。
  * RefreshLayoutLine2 + RecyclerView 线性刷新用例：刷新头占据首位，下拉时把列表推向下方。
  * 滚动流程全部继承 line.base.Base3，本类演示下拉刷新、主动刷新和完成收起。
- * 与“线性刷新”使用相同的数据和操作；刷新中不再接收新的嵌套滚动。
+ * 与“线性刷新”使用相同的数据和操作；刷新中优先收放刷新头，松手后支持惯性收起或展开。
  */
 public class RefreshLine2Frg extends BaseRefreshFrg {
     private RefreshLayoutLine2 refresh;
@@ -30,7 +30,7 @@ public class RefreshLine2Frg extends BaseRefreshFrg {
         // 必须指定内容视图，Base3 才能通过 canChildScrollUp 判断列表是否到顶。
         refresh.setRecyclerViewTag(list);
         // 下拉达到阈值松手，或主动展开完成后，统一发起模拟请求。
-        // BaseRefreshFrg 延迟 1.5 秒更新列表，再调用 finishRefreshing 收起刷新头。
+        // BaseRefreshFrg 延迟 30 秒更新列表，再调用 finishRefreshing 收起刷新头。
         refresh.setOnRefreshListener(this::requestData);
     }
 
