@@ -64,11 +64,8 @@ public class RefreshLayoutCover extends Base3 {
     // 系统提供的最小拖动识别距离，超过后才开始处理下拉，单位为像素。
     private final int mTouchSlop;
 
-    // 位移动画的减速插值器，使刷新头先快后慢地到达目标位置。
-    private final DecelerateInterpolator mDecelerateInterpolator = new DecelerateInterpolator(2f);
 
-    // 对外刷新监听器；手势触发且刷新头到位后调用，主动刷新不调用，可为空。
-    private OnRefreshListener mListener;
+
 
     // 外部指定的主滚动视图，用于筛选嵌套滚动和判断内容是否到顶；不负责该视图的布局。
     private View mTargetView;
@@ -156,7 +153,8 @@ public class RefreshLayoutCover extends Base3 {
     protected boolean isRefreshOpen() {
         return mRefreshOpen;
     }
-
+    // 对外刷新监听器；手势触发且刷新头到位后调用，主动刷新不调用，可为空。
+    private OnRefreshListener mListener;
     /**
      * 设置手势刷新回调，传入空值可移除监听。
      */
@@ -442,7 +440,7 @@ public class RefreshLayoutCover extends Base3 {
             }
         };
         animation.setDuration(OFFSET_ANIMATION_DURATION);
-        animation.setInterpolator(mDecelerateInterpolator);
+        animation.setInterpolator( new DecelerateInterpolator(2f));
         animation.setAnimationListener(listener);
         mCircleView.clearAnimation();
         mCircleView.startAnimation(animation);

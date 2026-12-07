@@ -222,6 +222,14 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     }
 
     //===================刷新流程入口，由具体容器实现====================================
+    //只要指定了刷新目标、刷新开关开启、控件启用且未在刷新，即使 onInterceptTouchEvent() 不接管
+    //RecyclerView / NestedScrollView 到顶后重新下拉
+    //  → 子视图继续处理手势
+    //  → 发起嵌套滚动，父类接受
+    //  → 子视图无法消费下拉距离
+    //  → Base3 处理剩余距离
+    //  → 调用 moveSpinner() 拉出刷新头
+
     //RecyclerView 先滚动
     //  → 到达顶部，无法继续消费下拉距离
     //  → 剩余距离先交给外层父容器
