@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="SwipeStack">
+        <attr name="stack_swipe_directions" format="integer"><!--指定了允许的滑动方向。默认：双向-->
+            <enum name="only_left" value="1" />
+            <enum name="only_right" value="2" />
+            <enum name="both" value="0" />
+        </attr>
+        <attr name="stack_direction" format="integer"><!--堆叠出的叠影 方向，默认：下-->
+            <enum name="direction_up" value="1" />
+            <enum name="direction_down" value="2" />
+        </attr>
+        <attr name="stack_lessen" format="dimension" /><!--叠影每层相对上一层左右各缩进的距离。默认：0dp 不缩小-->
+        <attr name="stack_disable_hw" format="boolean" /><!-- 设为true禁用硬件加速。默认：true -->
+        <attr name="scale_factor" format="float" /><!--指定了堆栈中视图的缩放比例。默认：1.0-->
+        <attr name="stack_size" format="integer" /><!--指定了可见视图的最大数量。默认：3-->
+        <attr name="stack_spacing" format="dimension" /><!--指定了两个视图之间的垂直间距。默认：12dp-->
+        <attr name="stack_rotation" format="integer" /><!--指定了堆栈上卡片的最大随机旋转角度（度）。默认：8-->
+        <attr name="stack_loop" format="boolean" /><!--是否开启循环。默认：false，数据量大于 1 时 true 才生效-->
+
+
+        <attr name="stack_swipe_anim_duration" format="integer" /><!--指定动画的持续时间。默认：300毫秒-->
+        <attr name="stack_swipe_rotation" format="float" /><!--指定了视图被向左/右滑动时的旋转角度（度）。默认：15-->
+        <attr name="stack_swipe_opacity" format="float" /><!--指定了视图向左/右滑动时的不透明度。默认：1.0-->
+
+
+
+
+
+    </declare-styleable>
+</resources>

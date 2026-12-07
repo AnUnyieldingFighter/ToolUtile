@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/stack_demo_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="32dp"
+            android:text="@string/stack_demo_title"
+            android:textAppearance="?attr/textAppearanceSubtitle1" />
+
+        <tools.library.view.stack.SwipeStack
+            android:id="@+id/stack_demo_view"
+            android:layout_width="match_parent"
+            android:layout_height="320dp"
+            android:padding="16dp"
+            app:scale_factor="1.0"
+            app:stack_lessen="8dp"
+            app:stack_rotation="0"
+            app:stack_size="3"
+            app:stack_spacing="12dp"
+            app:stack_swipe_opacity="0.4" />
+
+        <TextView
+            android:id="@+id/stack_demo_event"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:minHeight="40dp"
+            android:text="@string/stack_demo_ready"
+            android:textAppearance="?attr/textAppearanceBody2" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/stack_demo_left"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_margin="4dp"
+                android:contentDescription="@string/stack_demo_left"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                app:icon="@android:drawable/ic_media_previous"
+                app:iconGravity="textStart"
+                app:iconPadding="0dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/stack_demo_right"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_margin="4dp"
+                android:contentDescription="@string/stack_demo_right"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                app:icon="@android:drawable/ic_media_next"
+                app:iconGravity="textStart"
+                app:iconPadding="0dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/stack_demo_add"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_margin="4dp"
+                android:contentDescription="@string/stack_demo_add"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                app:icon="@android:drawable/ic_input_add"
+                app:iconGravity="textStart"
+                app:iconPadding="0dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/stack_demo_reset"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_margin="4dp"
+                android:contentDescription="@string/stack_demo_reset"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                app:icon="@android:drawable/ic_popup_sync"
+                app:iconGravity="textStart"
+                app:iconPadding="0dp" />
+        </LinearLayout>
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/stack_demo_gestures"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/stack_demo_gestures" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/stack_demo_loop"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/stack_demo_loop" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/stack_demo_up"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/stack_demo_up" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@id/stack_demo_direction"
+            android:text="@string/stack_demo_direction" />
+
+        <Spinner
+            android:id="@+id/stack_demo_direction"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:contentDescription="@string/stack_demo_direction" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

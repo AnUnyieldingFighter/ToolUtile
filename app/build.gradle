@@ -56,4 +56,4 @@ dependencies {
     implementation libs.navigation.ui
     //
     implementation project(':tools')
-}
+ }
