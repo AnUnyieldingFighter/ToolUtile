@@ -3,3 +3,5 @@
 #取消 Git 对这些构建产物的跟踪  如果更新了build里的文件  命令不会生效（避免丢失仅存在于暂存区的那份内容，默认拒绝这种操作）
 #git restore --staged -- tools/build
 #明确表示“取消这些文件的暂存”
+#Remove-Item -LiteralPath .git/index.lock
+#没有 Git 进程运行，要删除 遗留/锁定的 .git/index.lock 文件

@@ -50,6 +50,10 @@ android {
 }
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
+    api libs.recyclerview
+    api libs.coordinatorlayout
+    implementation libs.material
+    implementation libs.glide
 }
 afterEvaluate {
     publishing {

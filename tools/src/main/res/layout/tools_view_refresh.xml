@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/tools_refresh_trigger_height">
+
+    <ImageView
+        android:id="@+id/tools_refresh_animation"
+        android:layout_width="@dimen/tools_refresh_head_width"
+        android:layout_height="@dimen/tools_refresh_trigger_height"
+        android:layout_centerHorizontal="true"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <ImageView
+        android:id="@+id/tools_refresh_logo"
+        android:layout_width="@dimen/tools_refresh_head_width"
+        android:layout_height="@dimen/tools_refresh_trigger_height"
+        android:layout_centerHorizontal="true"
+        android:importantForAccessibility="no"
+        android:src="@drawable/tools_refresh_logo" />
+</RelativeLayout>

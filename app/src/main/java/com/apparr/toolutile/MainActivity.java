@@ -1,11 +1,11 @@
 package com.apparr.toolutile;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.Menu;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
-import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.navigation.NavigationView;
 
 import androidx.annotation.NonNull;
@@ -17,6 +17,7 @@ import androidx.navigation.ui.NavigationUI;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.apparr.toolutile.databinding.ActivityMainBinding;
+import com.apparr.toolutile.act.RefreshAct;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -31,8 +32,10 @@ public class MainActivity extends AppCompatActivity {
 
         setSupportActionBar(binding.appBarMain.toolbar);
         if (binding.appBarMain.fab != null) {
-            binding.appBarMain.fab.setOnClickListener(view -> Snackbar.make(view, "Replace with your own action", Snackbar.LENGTH_LONG)
-                    .setAction("Action", null).setAnchorView(R.id.fab).show());
+            binding.appBarMain.fab.setContentDescription(getString(R.string.refresh_demo_title));
+            binding.appBarMain.fab.setImageResource(android.R.drawable.ic_popup_sync);
+            binding.appBarMain.fab.setOnClickListener(view ->
+                    startActivity(new Intent(this, RefreshAct.class)));
         }
         NavHostFragment navHostFragment = (NavHostFragment) getSupportFragmentManager().findFragmentById(R.id.nav_host_fragment_content_main);
         assert navHostFragment != null;
@@ -61,6 +64,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         boolean result = super.onCreateOptionsMenu(menu);
+        menu.add(Menu.NONE, R.id.refresh_demo_action, Menu.NONE, R.string.refresh_demo_title)
+                .setIcon(android.R.drawable.ic_popup_sync)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
         // Using findViewById because NavigationView exists in different layout files
         // between w600dp and w1240dp
         NavigationView navView = findViewById(R.id.nav_view);
@@ -74,6 +80,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == R.id.refresh_demo_action) {
+            startActivity(new Intent(this, RefreshAct.class));
+            return true;
+        }
         if (item.getItemId() == R.id.nav_settings) {
             NavController navController = Navigation.findNavController(this, R.id.nav_host_fragment_content_main);
             navController.navigate(R.id.nav_settings);

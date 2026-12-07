@@ -12,6 +12,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ToolUtile">
         <activity
+            android:name=".act.RefreshAct"
+            android:exported="false"
+            android:label="@string/refresh_demo_title"
+            android:theme="@style/Theme.ToolUtile.NoActionBar" />
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"

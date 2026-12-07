@@ -35,6 +35,14 @@ android {
     buildFeatures {
         viewBinding true
     }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty 'robolectric.dependency.repo.url',
+                    providers.systemProperty('robolectric.dependency.repo.url')
+                            .getOrElse('https://repo.maven.apache.org/maven2')
+        }
+    }
 }
 
 dependencies {
@@ -46,9 +54,6 @@ dependencies {
     implementation libs.lifecycle.viewmodel.ktx
     implementation libs.navigation.fragment
     implementation libs.navigation.ui
-    androidTestImplementation libs.ext.junit
-    androidTestImplementation libs.espresso.core
+    //
     implementation project(':tools')
-
-
 }
