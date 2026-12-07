@@ -31,13 +31,13 @@ import androidx.core.view.ViewCompat;
 /**
  * 第一版嵌套滚动接口，管理滚动连接、消费距离和各版共用的状态。
  *
- * 嵌套滚动（子视图发起，父容器响应）：
- * 1. startNestedScroll       -> onStartNestedScroll、onNestedScrollAccepted：询问父容器是否接收，接收后初始化滚动状态。
- * 2. dispatchNestedPreScroll -> onNestedPreScroll：子视图滚动前，先让父容器消费部分距离。
- * 3. dispatchNestedScroll    -> onNestedScroll：通知父容器子视图已消费和剩余未消费的距离。
- * 4. dispatchNestedPreFling  -> onNestedPreFling：惯性滑动前，询问父容器是否优先消费。
- * 5. dispatchNestedFling     -> onNestedFling：通知惯性滑动速度，以及子视图是否消费；不是传递剩余滑动距离。
- * 6. stopNestedScroll        -> onStopNestedScroll：结束嵌套滚动，清理状态和连接。
+ * 嵌套滚动（子 -> 父）
+ * 1.startNestedScroll       ->  onStartNestedScroll,onNestedScrollAccepted
+ * 2.dispatchNestedPreScroll ->  onNestedPreScroll
+ * 3.dispatchNestedScroll    ->  onNestedScroll
+ * 4.dispatchNestedPreFling  ->  onNestedPreFling  子 View 处理 Fling 前先问父 View 是否要处理，父 View 处理了则子 View 放弃
+ * 5.dispatchNestedFling     ->  onNestedFling     通知父 View 惯性滑动速度，以及子 View 是否消费；不是传递剩余滑动距离
+ * 6.stopNestedScroll        ->  onStopNestedScroll
  *
  * 本类同时承担两种角色：通过 onNested... 接收内容视图的滚动通知，
  * 再通过 startNestedScroll、dispatchNested... 和 stopNestedScroll 与外层父容器协作。
@@ -80,13 +80,16 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
         this.viewGroup = viewGroup;
         base1NestedScrollingParentHelper = new NestedScrollingParentHelper(viewGroup);
         base1NestedScrollingChildHelper = new NestedScrollingChildHelper(viewGroup);
+        //true 启用联动
         setNestedScrollingEnabled(true);
     }
-    //===================NestedScrollingParent 中的方法===============================================
+    //##==========================NestedScrollingParent 开始=======================
     // 作为内容视图的父容器，接收内容视图发起的嵌套滚动。
     // 方法按开始、接受、预滚动、滚动、预惯性、惯性、停止、方向查询排列。
 
-    // 允许刷新、控件已启用、未处于刷新状态，且包含垂直方向时接收滚动。
+    //在此可以判断参数target是哪一个子view以及滚动的方向，然后决定是否要配合其进行嵌套滚动
+    //返回true 表示要配合子view做出响应
+    //本类在允许刷新、控件已启用、未处于刷新状态，且包含垂直方向时接收滚动。
     @Override
     public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
         return isRefreshOpen() && viewGroup.isEnabled() && !isRefreshing()
@@ -99,7 +102,18 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     // 由 RefreshLayoutCover 返回当前刷新状态，本类只查询，不保存刷新状态。
     protected abstract boolean isRefreshing();
 
-    // 接收滚动后清空当前有效下拉距离，并向外层父容器发起嵌套滚动。
+    /**
+     * 是嵌套滑动的「初始化回调」，在 onStartNestedScroll 返回 true 后触发，核心做状态初始化；
+     * 不是处理滑动事件，而是初始化状态。
+     * 本类记录滚动方向、清空当前有效下拉距离、标记滚动开始，并向外层父容器发起嵌套滚动。
+     *
+     * @param child  父 View 的直接子 View，不一定是 target 的直接父级。
+     *               比如 ParentLayout -> ChildLayout -> RecyclerView，child 是 ChildLayout，target 是 RecyclerView；
+     *               如果是 ParentLayout -> RecyclerView，那么 child 和 target 是同一个 View。
+     * @param target 实际触发嵌套滑动的子 View，比如 RecyclerView、NestedScrollView。
+     * @param axes   表示嵌套滑动的方向轴（二进制位标识）：
+     *               ViewCompat.SCROLL_AXIS_HORIZONTAL 为水平方向，ViewCompat.SCROLL_AXIS_VERTICAL 为垂直方向。
+     */
     @Override
     public void onNestedScrollAccepted(View child, View target, int axes) {
         base1NestedScrollingParentHelper.onNestedScrollAccepted(child, target, axes);
@@ -108,8 +122,12 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
         base1IsScroll = true;
     }
 
-    // 内容视图滚动前优先收回已拉出的刷新头，再将剩余距离交给外层父容器。
-    // consumed[0]、consumed[1] 分别记录本次消费的水平、垂直距离。
+    //先于child滚动
+    //在子视图消费滚动之前调用
+    //做出相应的处理把处理完后的结果通过 consumed 传给子 view。
+    //前3个为输入参数，最后一个是输出参数；dy 正数：子 View 内容向上滚动；负数：子 View 内容向下滚动。
+    //本类优先收回已拉出的刷新头，再将剩余距离交给外层父容器。
+    //consumed[0]、consumed[1] 分别记录本次消费的水平、垂直距离，单位为像素。
     @Override
     public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {
         if (dy > 0 && base1TotalDistance > 0) {
@@ -127,7 +145,9 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
         }
     }
 
-    // 接收内容视图滚动后的已消费、未消费距离，转交原有第三版方法统一处理。
+    //后于child滚动
+    //接收内容视图滚动后的已消费、未消费距离，转交第三版方法统一处理。
+    //dxConsumed、dyConsumed 为子 View 已消费的距离，dxUnconsumed、dyUnconsumed 为剩余未消费的距离。
     @Override
     public void onNestedScroll(View target, int dxConsumed, int dyConsumed,
                                int dxUnconsumed, int dyUnconsumed) {
@@ -136,19 +156,37 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
         onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, ViewCompat.TYPE_TOUCH, base1NestedScrollingV1ConsumedCompat);
     }
 
-    // 内容视图惯性滑动前，询问外层父容器是否优先消费此次惯性滑动。
+    /**
+     * 在子 View 处理惯性滑动之前调用，本类询问外层父容器是否优先消费。
+     *
+     * @param target    触发 fling 事件的子 View，比如 RecyclerView、NestedScrollView。
+     * @param velocityX 水平方向的 fling 速度（单位：像素 / 秒）。
+     * @param velocityY 垂直方向的 fling 速度（单位：像素 / 秒）。
+     *                  正数：子 View 内容向上滚动；负数：子 View 内容向下滚动。
+     * @return 返回 true 表示父 View 处理了，子 View 不再处理。
+     */
     @Override
     public boolean onNestedPreFling(View target, float velocityX, float velocityY) {
         return dispatchNestedPreFling(velocityX, velocityY);
     }
 
-    // 向外层父容器转发惯性滑动，以及内容视图是否已消费的状态。
+    /**
+     * 当惯性嵌套滚动时被调用，本类向外层父容器转发速度及子 View 的消费状态。
+     *
+     * @param target    触发 fling 事件的子 View，比如 RecyclerView、NestedScrollView。
+     * @param velocityX 水平方向的 fling 速度（单位：像素 / 秒）。
+     * @param velocityY 垂直方向的 fling 速度（单位：像素 / 秒）。
+     *                  正数：子 View 内容向上滚动；负数：子 View 内容向下滚动。
+     * @param consumed  true 表示子 View 消费了此次 fling；false 表示未消费，不代表剩余滑动距离。
+     * @return 返回 true 表示外层父容器消费了此次 fling。
+     */
     @Override
     public boolean onNestedFling(View target, float velocityX, float velocityY, boolean consumed) {
         return dispatchNestedFling(velocityX, velocityY, consumed);
     }
 
-    // 滚动结束时根据下拉距离触发刷新或回弹，并结束与外层父容器的嵌套滚动。
+    //本次滑动结束
+    //根据下拉距离触发刷新或回弹，并结束与外层父容器的嵌套滚动。
     @Override
     public void onStopNestedScroll(View target) {
         base1NestedScrollingParentHelper.onStopNestedScroll(target);
@@ -166,7 +204,9 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
         return base1NestedScrollingParentHelper.getNestedScrollAxes();
     }
 
-    //===================NestedScrollingChild 中的方法=====================================
+    //##==========================NestedScrollingParent 结束=======================
+
+    //##==========================NestedScrollingChild 开始=======================
     // 本容器同时作为外层父容器的子视图，向外层传递滚动和惯性滑动。
     // 方法按开关、开始、连接查询、预滚动、滚动、预惯性、惯性、停止排列。
 
@@ -212,6 +252,7 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     // 惯性滑动开始前询问外层父容器是否优先消费，返回 true 表示已消费。
     @Override
     public boolean dispatchNestedPreFling(float velocityX, float velocityY) {
+        //子 View 处理 Fling 前先问父 View 是否要处理，父 View 处理了则子 View 放弃。
         return base1NestedScrollingChildHelper.dispatchNestedPreFling(velocityX, velocityY);
     }
 
@@ -226,6 +267,7 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     public void stopNestedScroll() {
         base1NestedScrollingChildHelper.stopNestedScroll();
     }
+    //##==========================NestedScrollingChild 结束=======================
 
     //===================嵌套滚动兼容入口====================================
     // Base3 完成第三版回调；第一、二版转调它，以统一累计消费距离及旧版父容器兼容逻辑。
@@ -266,7 +308,7 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     protected abstract void moveSpinner(float pullDistance);
 
     // 松手或嵌套滚动结束时	根据结束时的距离，决定刷新还是回弹
-    //刷新完成 且 base1TotalDistance> 0 就会回调
+    //嵌套滚动结束且 base1TotalDistance > 0 时回调。
 
     // pullDistance 为结束时剩余的有效下拉距离，单位为 px，值 >= 0；不是手势经过的总路程。
     //向下拉：距离增大，例如 10 → 20 → 30。
