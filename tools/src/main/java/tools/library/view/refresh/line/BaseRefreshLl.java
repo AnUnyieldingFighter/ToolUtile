@@ -21,6 +21,8 @@ import androidx.core.view.NestedScrollingParentHelper;
 
 import java.util.ArrayList;
 
+import tools.library.view.refresh.listener.OnRefreshListener;
+
 /**
  * 嵌套滚动（子 -> 父）
  * 1.startNestedScroll       ->  onStartNestedScroll,onNestedScrollAccepted
@@ -765,6 +767,7 @@ public class BaseRefreshLl extends LinearLayout implements NestedScrollingChild,
         }
     }
 
+    // 内部动画回调，仅用于刷新容器自身的动画和状态同步。
     interface OnAnimationListener {
         void onAnimationStart(AnimationManager manager, Animator animation);
 
@@ -773,9 +776,4 @@ public class BaseRefreshLl extends LinearLayout implements NestedScrollingChild,
         void onAnimationUpdate(AnimationManager manager, ValueAnimator animation);
     }
 
-
-    public interface OnRefreshListener {
-
-        void onRefresh();
-    }
 }

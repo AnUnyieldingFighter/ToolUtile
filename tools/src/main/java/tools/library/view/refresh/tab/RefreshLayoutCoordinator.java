@@ -17,6 +17,8 @@ import androidx.core.view.ViewCompat;
 
 import com.lib.tools.R;
 import tools.library.view.refresh.head.RefreshHeadView;
+import tools.library.view.refresh.listener.CanRefreshChecker;
+import tools.library.view.refresh.listener.OnRefreshListener;
 
 /**
  * 只支持 CoordinatorLayout 的外层下拉刷新容器。
@@ -485,11 +487,4 @@ public class RefreshLayoutCoordinator extends LinearLayout {
         super.onDetachedFromWindow();
     }
 
-    public interface CanRefreshChecker {
-        boolean canRefresh();
-    }
-
-    public interface OnRefreshListener {
-        void onRefresh();
-    }
 }
