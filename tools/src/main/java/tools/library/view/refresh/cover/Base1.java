@@ -19,6 +19,7 @@ package tools.library.view.refresh.cover;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.RelativeLayout;
 
 import androidx.core.view.NestedScrollingChild;
@@ -33,22 +34,20 @@ import androidx.core.view.ViewCompat;
 abstract class Base1 extends RelativeLayout implements NestedScrollingParent, NestedScrollingChild {
     //===================仅 Base1 使用的属性====================================
     // 作为父容器时，记录内容视图已开始的嵌套滚动方向，供开始、停止和方向查询使用。
-    private final NestedScrollingParentHelper base1NestedScrollingParentHelper =
-            new NestedScrollingParentHelper(this);
+    private NestedScrollingParentHelper base1NestedScrollingParentHelper;
 
     // 接收外层父容器在预滚动阶段消费的距离；下标 0 为水平距离，1 为垂直距离，单位为像素。
-    private final int[] base1ParentScrollConsumed = new int[2];
+    private int[] base1ParentScrollConsumed = new int[2];
 
     // 旧版滚动入口转调第三版时使用的消费距离数组；每次调用前清零，避免重复创建数组。
-    private final int[] base1NestedScrollingV1ConsumedCompat = new int[2];
+    private int[] base1NestedScrollingV1ConsumedCompat = new int[2];
 
     // 本次嵌套滚动中，当前剩余的有效下拉距离 比如：下拉 50px，再上推收回 20px，它就是 30px，不是总路程 70px
     protected float base1TotalDistance;
 
     //===================各层共用的嵌套滚动属性====================================
     // 作为外层父容器的子视图时，管理嵌套滚动连接并转发事件；三版协议共用同一个实例。
-    protected final NestedScrollingChildHelper base1NestedScrollingChildHelper =
-            new NestedScrollingChildHelper(this);
+    protected NestedScrollingChildHelper base1NestedScrollingChildHelper;
 
     //===================与 RefreshLayoutCover 共用的刷新属性====================================
     // 各层共用滚动状态和下拉距离，RefreshLayoutCover 负责刷新头显示及状态复位。
@@ -61,9 +60,17 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
 
     public Base1(Context context, AttributeSet attrs) {
         super(context, attrs);
-        setNestedScrollingEnabled(true);
+        initNestedScrolling(this);
     }
 
+    private ViewGroup viewGroup;
+
+    public void initNestedScrolling(ViewGroup viewGroup) {
+        this.viewGroup = viewGroup;
+        base1NestedScrollingParentHelper = new NestedScrollingParentHelper(viewGroup);
+        base1NestedScrollingChildHelper = new NestedScrollingChildHelper(viewGroup);
+        setNestedScrollingEnabled(true);
+    }
     //===================NestedScrollingParent 中的方法===============================================
     // 作为内容视图的父容器，接收内容视图发起的嵌套滚动。
     // 方法按开始、接受、预滚动、滚动、预惯性、惯性、停止、方向查询排列。
@@ -71,7 +78,7 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     // 允许刷新、控件已启用、未处于刷新状态，且包含垂直方向时接收滚动。
     @Override
     public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
-        return isRefreshOpen() && isEnabled() && !isRefreshing()
+        return isRefreshOpen() && viewGroup.isEnabled() && !isRefreshing()
                 && (nestedScrollAxes & ViewCompat.SCROLL_AXIS_VERTICAL) != 0;
     }
 
