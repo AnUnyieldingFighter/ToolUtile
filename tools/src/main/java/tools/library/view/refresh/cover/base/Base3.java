@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package tools.library.view.refresh.cover;
+package tools.library.view.refresh.cover.base;
 
 import android.content.Context;
 import android.util.AttributeSet;
@@ -27,7 +27,7 @@ import androidx.core.view.NestedScrollingParent3;
 import androidx.core.view.ViewCompat;
 
 /** 第三版嵌套滚动接口：累计消费距离，兼容旧版父容器。 */
-abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScrollingChild3 {
+public abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScrollingChild3 {
     //===================仅 Base3 使用的属性====================================
     // 记录外层父容器处理滚动前后，本容器在窗口中的位置变化。
     private final int[] base3ParentOffsetInWindow = new int[2];

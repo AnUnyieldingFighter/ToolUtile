@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package tools.library.view.refresh.cover;
+package tools.library.view.refresh.cover.base;
 
 import android.content.Context;
 import android.util.AttributeSet;

@@ -38,6 +38,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
 import com.lib.tools.R;
 
+import tools.library.view.refresh.cover.base.Base3;
 import tools.library.view.refresh.listener.OnRefreshListener;
 
 /**
