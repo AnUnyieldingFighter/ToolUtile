@@ -222,6 +222,13 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     }
 
     //===================刷新流程入口，由具体容器实现====================================
+    //RecyclerView 先滚动
+    //  → 到达顶部，无法继续消费下拉距离
+    //  → 剩余距离先交给外层父容器
+    //  → 仍有剩余，才调用 moveSpinner() 拉出刷新头
+    //例如本次下拉 20px，列表回到顶部用了 15px，外层没有消费，剩下的 5px 就用于拉出刷新头
+
+
     // 下拉或向上收回时，多次调用，根据当前有效下拉距离移动刷新头，不触发业务刷新。
     //moveSpinner(20);  // 拉出一点
     //moveSpinner(80);  // 继续拉出
@@ -233,7 +240,7 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     protected abstract void moveSpinner(float pullDistance);
 
     // 松手或嵌套滚动结束时	根据结束时的距离，决定刷新还是回弹
-    //finishSpinner(40); // 按最终 40px 判断，不按曾达到的 80px
+    //刷新完成 且 base1TotalDistance> 0 就会回调
 
     // pullDistance 为结束时剩余的有效下拉距离，单位为 px，值 >= 0；不是手势经过的总路程。
     //向下拉：距离增大，例如 10 → 20 → 30。
