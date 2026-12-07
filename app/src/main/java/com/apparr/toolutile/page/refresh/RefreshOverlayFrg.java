@@ -3,6 +3,7 @@ package com.apparr.toolutile.page.refresh;
 import android.view.View;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.apparr.toolutile.R;
 
@@ -22,7 +23,9 @@ public class RefreshOverlayFrg extends BaseRefreshFrg {
     @Override
     protected void bindPage(@NonNull View view) {
         refresh = view.findViewById(R.id.refresh_demo_layout);
-        bindList(view.findViewById(R.id.refresh_demo_list));
+        RecyclerView list = view.findViewById(R.id.refresh_demo_list);
+        bindList(list);
+        refresh.setRecyclerViewTag(list);
         refresh.setOnRefreshListener(this::requestData);
     }
 

@@ -32,13 +32,17 @@ import android.widget.ImageView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.ViewCompat;
+import androidx.core.widget.NestedScrollView;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.lib.tools.R;
 
 import tools.library.view.refresh.listener.OnRefreshListener;
 
-/** 刷新头覆盖内容的下拉刷新容器，负责布局、触摸、刷新动画和业务回调。 */
+/**
+ * 刷新头覆盖内容的下拉刷新容器，负责布局、触摸、刷新动画和业务回调。
+ */
 public class RefreshLayoutCover extends Base3 {
 
     //===================配置与状态属性===============================================
@@ -65,6 +69,15 @@ public class RefreshLayoutCover extends Base3 {
 
     // 对外刷新监听器；手势触发且刷新头到位后调用，主动刷新不调用，可为空。
     private OnRefreshListener mListener;
+
+    // 外部指定的主滚动视图，用于筛选嵌套滚动和判断内容是否到顶；不负责该视图的布局。
+    private View mTargetView;
+
+    // 手势刷新开关，默认开启；关闭后仍可通过 setRefreshing(true) 主动显示刷新状态。
+    private boolean mRefreshOpen = true;
+
+    // 当前是否处于刷新状态；刷新期间不再接收新的下拉刷新手势。
+    private boolean mRefreshing;
 
     // 手指按下时的纵坐标，单位为像素；切换手指时修正，保持拖动距离连续。
     private float mInitialDownY;
@@ -98,7 +111,9 @@ public class RefreshLayoutCover extends Base3 {
         this(context, null);
     }
 
-    /** 初始化刷新头，默认下拉阈值为 64dp，起始位置在容器上方。 */
+    /**
+     * 初始化刷新头，默认下拉阈值为 64dp，起始位置在容器上方。
+     */
     public RefreshLayoutCover(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
         mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
@@ -113,13 +128,38 @@ public class RefreshLayoutCover extends Base3 {
         attributes.recycle();
     }
 
-    //===================刷新开关与监听===============================================
-    /** 开启或关闭手势刷新，不影响 setRefreshing(true) 主动显示刷新头。 */
-    public void setRefreshOpen(boolean open) {
-        base1RefreshOpen = open;
+    //===================刷新目标、开关与监听===============================================
+
+    /**
+     * 指定参与刷新的列表；未指定目标时不处理手势刷新。
+     */
+    public void setRecyclerViewTag(@Nullable RecyclerView target) {
+        mTargetView = target;
     }
 
-    /** 设置手势刷新回调，传入空值可移除监听。 */
+    /**
+     * 指定参与刷新的滚动容器，可位于内容布局内部。
+     */
+    public void setScrollViewTag(@Nullable NestedScrollView target) {
+        mTargetView = target;
+    }
+
+    /**
+     * 开启或关闭手势刷新，不影响 setRefreshing(true) 主动显示刷新头。
+     */
+    public void setRefreshOpen(boolean open) {
+        mRefreshOpen = open;
+    }
+
+    // 向父类提供当前的手势刷新开关状态。
+    @Override
+    protected boolean isRefreshOpen() {
+        return mRefreshOpen;
+    }
+
+    /**
+     * 设置手势刷新回调，传入空值可移除监听。
+     */
     public void setOnRefreshListener(@Nullable OnRefreshListener listener) {
         mListener = listener;
     }
@@ -150,32 +190,11 @@ public class RefreshLayoutCover extends Base3 {
         addView(mCircleView);
     }
 
-    /** 使用第一个不属于内部刷新头的子视图作为内容。 */
-    private void ensureTarget() {
-        if (base1Target != null) {
-            return;
-        }
-        for (int i = 0; i < getChildCount(); i++) {
-            View child = getChildAt(i);
-            if (child != mCircleView) {
-                base1Target = child;
-                return;
-            }
-        }
-    }
-
-
     @Override
     public void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-        ensureTarget();
-        if (base1Target == null) {
-            return;
-        }
         int contentWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
-        int contentHeight = getMeasuredHeight() - getPaddingTop() - getPaddingBottom();
         int contentWidthSpec = MeasureSpec.makeMeasureSpec(contentWidth, MeasureSpec.EXACTLY);
-        base1Target.measure(contentWidthSpec, MeasureSpec.makeMeasureSpec(contentHeight, MeasureSpec.EXACTLY));
         // 刷新头初始为 GONE，仍需显式测量，保证第一次下拉时尺寸正确。
         mCircleView.measure(contentWidthSpec,
                 MeasureSpec.makeMeasureSpec(-mOriginalOffsetTop, MeasureSpec.EXACTLY));
@@ -184,29 +203,40 @@ public class RefreshLayoutCover extends Base3 {
     // 内容保持原位，刷新头按顶部偏移独立布局。
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        ensureTarget();
-        if (base1Target == null) {
-            return;
-        }
-        base1Target.layout(getPaddingLeft(), getPaddingTop(),
-                getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
+        super.onLayout(changed, left, top, right, bottom);
         int headerLeft = (getMeasuredWidth() - mCircleView.getMeasuredWidth()) / 2;
         mCircleView.layout(headerLeft, mCurrentTargetOffsetTop,
                 headerLeft + mCircleView.getMeasuredWidth(),
                 mCurrentTargetOffsetTop + mCircleView.getMeasuredHeight());
     }
-    /** 加载时显示 GIF，其他时候显示静态图标。 */
+
+    /**
+     * 加载时显示 GIF，其他时候显示静态图标。
+     */
     private void showLoading(boolean loading) {
         ivLoadData.setVisibility(loading ? View.VISIBLE : View.GONE);
         ivLoadLogo.setVisibility(loading ? View.GONE : View.VISIBLE);
     }
 
-    //===================原始触摸事件与手势识别===============================================
+    //===================刷新目标与滚动能力判断===============================================
+    // 只接收指定目标发起的滚动，不随嵌套滚动回调替换目标。
+    @Override
+    public boolean onStartNestedScroll(View child, View target, int axes) {
+        return mTargetView != null && target == mTargetView
+                && super.onStartNestedScroll(child, target, axes);
+    }
+
+    @Override
+    public boolean canChildScrollUp() {
+        return mTargetView != null && mTargetView.canScrollVertically(-1);
+    }
+
+    //===================原始触摸事件与手势识别  判断要不要接管手势 true 接管===============================================
+    //1.Base1，Base2，Base3 正在滑动 时不会接管
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
-        ensureTarget();
-        if (base1Target == null || !base1RefreshOpen || !isEnabled() || canChildScrollUp()
-                || base1Refreshing || base1NestedScrollInProgress) {
+        if (mTargetView == null || !mRefreshOpen || !isEnabled() || canChildScrollUp()
+                || mRefreshing || base1IsScroll) {
             return false;
         }
 
@@ -236,12 +266,12 @@ public class RefreshLayoutCover extends Base3 {
         }
         return mIsBeingDragged;
     }
+    //=================== 接管手势之后 在这里识别下拉,回弹 等===============================================
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        ensureTarget();
-        if (base1Target == null || !base1RefreshOpen || !isEnabled() || canChildScrollUp()
-                || base1Refreshing || base1NestedScrollInProgress) {
+        if (mTargetView == null || !mRefreshOpen || !isEnabled() || canChildScrollUp()
+                || mRefreshing || base1IsScroll) {
             return false;
         }
 
@@ -315,12 +345,15 @@ public class RefreshLayoutCover extends Base3 {
 
     //===================刷新流程：下拉显示===============================================
     // 原始触摸与嵌套滚动都从这里更新刷新头，统一距离计算和显示方式。
-    // 根据累计下拉距离移动刷新头。
+    // pullDistance 为当前有效下拉距离，单位为 px，值 >= 0；不是单次增量或手势经过的总路程，也不通过正负表示方向。
+    // 向下拉时距离增大，向上收回时距离减小至 0；方向由触摸或嵌套滚动处理，此处只根据距离更新位置。
+    // 原始触摸传入扣除识别距离并乘以 DRAG_RATE 后的距离，嵌套滚动传入当前有效下拉距离，上推时扣减。
+    // 此距离用于计算刷新头位置，经过阻力换算后不一定等于刷新头的实际位移。
     @Override
-    protected void moveSpinner(float overscrollTop) {
-        float dragPercent = Math.min(1f, overscrollTop / mTotalDragDistance);
+    protected void moveSpinner(float pullDistance) {
+        float dragPercent = Math.min(1f, pullDistance / mTotalDragDistance);
         // 超过阈值后逐渐增加阻力，最多额外拉出一个刷新距离。
-        float extraDistance = Math.max(0, overscrollTop - mTotalDragDistance);
+        float extraDistance = Math.max(0, pullDistance - mTotalDragDistance);
         float tension = Math.min(extraDistance / mTotalDragDistance, 2f) / 4f;
         float extraMove = mTotalDragDistance * (tension - tension * tension) * 4f;
         int targetY = mOriginalOffsetTop + (int) (mTotalDragDistance * dragPercent + extraMove);
@@ -332,10 +365,14 @@ public class RefreshLayoutCover extends Base3 {
 
     //===================刷新流程：松手判断===============================================
     // 超过阈值则停留并通知刷新，否则回到初始位置并隐藏。
+    // pullDistance 为松手或嵌套滚动结束时剩余的有效下拉距离，单位为 px，值 >= 0；不是手势经过的总路程。
+    //向下拉：距离增大，例如 10 → 20 → 30。
+    //向上收回：距离减小，例如 30 → 20 → 10 → 0。
+    //结束时按剩余距离判断刷新或回弹，不按曾经拉到的最大距离判断。
     @Override
-    protected void finishSpinner(float distance) {
-        base1Refreshing = distance > mTotalDragDistance;
-        if (base1Refreshing) {
+    protected void finishSpinner(float pullDistance) {
+        mRefreshing = pullDistance > mTotalDragDistance;
+        if (mRefreshing) {
             showLoading(true);
             animateOffsetToPosition(mOriginalOffsetTop + mTotalDragDistance, mRefreshListener);
         } else {
@@ -345,12 +382,15 @@ public class RefreshLayoutCover extends Base3 {
     }
 
     //===================刷新流程：刷新完成与复位===============================================
-    /** 主动显示刷新状态，不触发业务回调；刷新完成后传入 false。 */
+
+    /**
+     * 主动显示刷新状态，不触发业务回调；刷新完成后传入 false。
+     */
     public void setRefreshing(boolean refreshing) {
-        if (base1Refreshing == refreshing) {
+        if (mRefreshing == refreshing) {
             return;
         }
-        base1Refreshing = refreshing;
+        mRefreshing = refreshing;
         mCircleView.clearAnimation();
         if (refreshing) {
             mCircleView.setVisibility(View.VISIBLE);
@@ -363,16 +403,19 @@ public class RefreshLayoutCover extends Base3 {
         }
     }
 
-    /** 返回当前是否处于刷新状态。 */
+    /**
+     * 返回当前是否处于刷新状态。
+     */
+    @Override
     public boolean isRefreshing() {
-        return base1Refreshing;
+        return mRefreshing;
     }
 
     // 刷新完成、回弹结束、手势取消或离开窗口时，统一清理状态和恢复刷新头。
-    private void reset() {
-        base1Refreshing = false;
-        base1NestedScrollInProgress = false;
-        base1TotalUnconsumed = 0;
+
+    public void reset() {
+        mRefreshing = false;
+        super.reset();
         mIsBeingDragged = false;
         mActivePointerId = INVALID_POINTER;
         // 父类构造过程中也可能调用 setEnabled，此时刷新头尚未创建。
@@ -443,7 +486,7 @@ public class RefreshLayoutCover extends Base3 {
 
         @Override
         public void onAnimationEnd(Animation animation) {
-            if (base1Refreshing && mListener != null) {
+            if (mRefreshing && mListener != null) {
                 mListener.onRefresh();
             }
         }
@@ -461,7 +504,7 @@ public class RefreshLayoutCover extends Base3 {
 
         @Override
         public void onAnimationEnd(Animation animation) {
-            if (!base1Refreshing) {
+            if (!mRefreshing) {
                 reset();
             }
         }

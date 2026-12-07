@@ -27,7 +27,9 @@ import androidx.core.view.NestedScrollingParent;
 import androidx.core.view.NestedScrollingParentHelper;
 import androidx.core.view.ViewCompat;
 
-/** 第一版嵌套滚动接口，管理滚动连接、消费距离和各版共用的状态。 */
+/**
+ * 第一版嵌套滚动接口，管理滚动连接、消费距离和各版共用的状态。
+ */
 abstract class Base1 extends RelativeLayout implements NestedScrollingParent, NestedScrollingChild {
     //===================仅 Base1 使用的属性====================================
     // 作为父容器时，记录内容视图已开始的嵌套滚动方向，供开始、停止和方向查询使用。
@@ -40,28 +42,22 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     // 旧版滚动入口转调第三版时使用的消费距离数组；每次调用前清零，避免重复创建数组。
     private final int[] base1NestedScrollingV1ConsumedCompat = new int[2];
 
+    // 本次嵌套滚动中，当前剩余的有效下拉距离 比如：下拉 50px，再上推收回 20px，它就是 30px，不是总路程 70px
+    protected float base1TotalDistance;
+
     //===================各层共用的嵌套滚动属性====================================
     // 作为外层父容器的子视图时，管理嵌套滚动连接并转发事件；三版协议共用同一个实例。
     protected final NestedScrollingChildHelper base1NestedScrollingChildHelper =
             new NestedScrollingChildHelper(this);
 
-    // 是否正在处理内容视图发起的嵌套滚动，防止原始触摸处理重复接管同一手势。
-    protected boolean base1NestedScrollInProgress;
-
-    // 内容视图引用，供布局和滚动能力判断使用；接受嵌套滚动时更新为发起滚动的目标视图。
-    protected View base1Target;
-
-    // 内容及外层父容器处理后，累计用于下拉刷新的剩余距离；上滑时扣减，单位为像素。
-    protected float base1TotalUnconsumed;
-
     //===================与 RefreshLayoutCover 共用的刷新属性====================================
-    // 本类只读取刷新状态决定是否接收滚动，刷新头的显示、位移和动画由具体容器完成。
+    // 各层共用滚动状态和下拉距离，RefreshLayoutCover 负责刷新头显示及状态复位。
 
-    // 当前是否处于刷新状态；刷新期间不再接收新的下拉刷新手势。
-    protected boolean base1Refreshing;
+    //是否正在处理内容视图发起的嵌套滚动，防止原始触摸处理重复接管同一手势。
+    //true： Base1，Base2，Base3 正在滑动
+    //false：Base1，Base2，Base3 滑动停止
+    protected boolean base1IsScroll;
 
-    // 手势刷新开关，默认开启；关闭后仍可通过 setRefreshing(true) 主动显示刷新状态。
-    protected boolean base1RefreshOpen = true;
 
     public Base1(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -75,29 +71,34 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     // 允许刷新、控件已启用、未处于刷新状态，且包含垂直方向时接收滚动。
     @Override
     public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
-        return base1RefreshOpen && isEnabled() && !base1Refreshing
+        return isRefreshOpen() && isEnabled() && !isRefreshing()
                 && (nestedScrollAxes & ViewCompat.SCROLL_AXIS_VERTICAL) != 0;
     }
 
-    // 接收滚动后记录目标视图、清空下拉累计距离，并向外层父容器发起嵌套滚动。
+    // 由 RefreshLayoutCover 返回手势刷新开关，本类只查询，不保存开关状态。
+    protected abstract boolean isRefreshOpen();
+
+    // 由 RefreshLayoutCover 返回当前刷新状态，本类只查询，不保存刷新状态。
+    protected abstract boolean isRefreshing();
+
+    // 接收滚动后清空当前有效下拉距离，并向外层父容器发起嵌套滚动。
     @Override
     public void onNestedScrollAccepted(View child, View target, int axes) {
         base1NestedScrollingParentHelper.onNestedScrollAccepted(child, target, axes);
-        base1Target = target;
         startNestedScroll(axes & ViewCompat.SCROLL_AXIS_VERTICAL);
-        base1TotalUnconsumed = 0;
-        base1NestedScrollInProgress = true;
+        base1TotalDistance = 0;
+        base1IsScroll = true;
     }
 
     // 内容视图滚动前优先收回已拉出的刷新头，再将剩余距离交给外层父容器。
     // consumed[0]、consumed[1] 分别记录本次消费的水平、垂直距离。
     @Override
     public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {
-        if (dy > 0 && base1TotalUnconsumed > 0) {
-            float distance = Math.min(dy, base1TotalUnconsumed);
+        if (dy > 0 && base1TotalDistance > 0) {
+            float distance = Math.min(dy, base1TotalDistance);
             consumed[1] = (int) distance;
-            base1TotalUnconsumed -= distance;
-            moveSpinner(base1TotalUnconsumed);
+            base1TotalDistance -= distance;
+            moveSpinner(base1TotalDistance);
         }
 
         // 先处理本层刷新头，再将剩余距离交给外层父容器。
@@ -133,10 +134,10 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
     @Override
     public void onStopNestedScroll(View target) {
         base1NestedScrollingParentHelper.onStopNestedScroll(target);
-        base1NestedScrollInProgress = false;
-        if (base1TotalUnconsumed > 0) {
-            finishSpinner(base1TotalUnconsumed);
-            base1TotalUnconsumed = 0;
+        base1IsScroll = false;
+        if (base1TotalDistance > 0) {
+            finishSpinner(base1TotalDistance);
+            base1TotalDistance = 0;
         }
         stopNestedScroll();
     }
@@ -208,15 +209,37 @@ abstract class Base1 extends RelativeLayout implements NestedScrollingParent, Ne
         base1NestedScrollingChildHelper.stopNestedScroll();
     }
 
-    //===================刷新流程入口，由具体容器实现====================================
-    // 嵌套滚动只计算下拉距离，刷新头的显示和移动统一交给 RefreshLayoutCover。
-    protected abstract void moveSpinner(float overscrollTop);
-
-    // 滚动结束后，统一交给 RefreshLayoutCover 判断刷新或回弹。
-    protected abstract void finishSpinner(float overscrollTop);
-
     //===================嵌套滚动兼容入口====================================
     // Base3 完成第三版回调；第一、二版转调它，以统一累计消费距离及旧版父容器兼容逻辑。
     public abstract void onNestedScroll(View target, int dxConsumed, int dyConsumed,
                                         int dxUnconsumed, int dyUnconsumed, int type, int[] consumed);
+
+    //===================共用刷新状态复位====================================
+    // 清除嵌套滚动标记和当前有效下拉距离。
+    protected void reset() {
+        base1IsScroll = false;
+        base1TotalDistance = 0;
+    }
+
+    //===================刷新流程入口，由具体容器实现====================================
+    // 下拉或向上收回时，多次调用，根据当前有效下拉距离移动刷新头，不触发业务刷新。
+    //moveSpinner(20);  // 拉出一点
+    //moveSpinner(80);  // 继续拉出
+    //moveSpinner(40);  // 往回收了一部分
+
+    // pullDistance 为当前有效下拉距离，单位为 px，值 >= 0；不是手势经过的总路程。
+    //向下拉：距离增大，例如 10 → 20 → 30。
+    //向上收回：距离减小，例如 30 → 20 → 10 → 0。
+    protected abstract void moveSpinner(float pullDistance);
+
+    // 松手或嵌套滚动结束时	根据结束时的距离，决定刷新还是回弹
+    //finishSpinner(40); // 按最终 40px 判断，不按曾达到的 80px
+
+    // pullDistance 为结束时剩余的有效下拉距离，单位为 px，值 >= 0；不是手势经过的总路程。
+    //向下拉：距离增大，例如 10 → 20 → 30。
+    //向上收回：距离减小，例如 30 → 20 → 10 → 0。
+    //结束时按剩余距离判断刷新或回弹，不按曾经拉到的最大距离判断。
+    protected abstract void finishSpinner(float pullDistance);
+
+
 }

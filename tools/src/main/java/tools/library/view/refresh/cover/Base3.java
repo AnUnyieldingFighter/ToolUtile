@@ -26,7 +26,7 @@ import androidx.core.view.NestedScrollingChild3;
 import androidx.core.view.NestedScrollingParent3;
 import androidx.core.view.ViewCompat;
 
-/** 第三版嵌套滚动接口：累计消费距离、兼容旧版父容器，并判断内容是否到顶。 */
+/** 第三版嵌套滚动接口：累计消费距离，兼容旧版父容器。 */
 abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScrollingChild3 {
     //===================仅 Base3 使用的属性====================================
     // 记录外层父容器处理滚动前后，本容器在窗口中的位置变化。
@@ -67,10 +67,10 @@ abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScro
             remainingDistanceToScroll = unconsumedAfterParents;
         }
 
-        // 内容视图已不能继续向上滚动时，才将剩余下拉距离累计到刷新头。
+        // 内容视图已不能继续向上滚动时，才用剩余下拉距离增加当前有效下拉距离。
         if (remainingDistanceToScroll < 0 && !canChildScrollUp()) {
-            base1TotalUnconsumed += Math.abs(remainingDistanceToScroll);
-            moveSpinner(base1TotalUnconsumed);
+            base1TotalDistance += Math.abs(remainingDistanceToScroll);
+            moveSpinner(base1TotalDistance);
 
             // 将本层消费的剩余距离追加到累计结果中。
             consumed[1] += unconsumedAfterParents;
@@ -94,10 +94,6 @@ abstract class Base3 extends Base2 implements NestedScrollingParent3, NestedScro
     }
 
     //===================内容视图的滚动能力判断====================================
-    // 默认判断在本类完成，具体容器可重写以支持自定义滚动判断。
-
-    // 判断内容视图是否还能向上滚动，避免在内容尚未到顶部时拉出刷新头。
-    public boolean canChildScrollUp() {
-        return base1Target != null && base1Target.canScrollVertically(-1);
-    }
+    // 由具体容器根据外部指定的内容视图判断，避免在内容尚未到顶部时拉出刷新头。
+    public abstract boolean canChildScrollUp();
 }
