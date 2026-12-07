@@ -8,16 +8,16 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.apparr.toolutile.R;
 import com.google.android.material.appbar.AppBarLayout;
 
-import tools.library.view.refresh.ll.RefreshLl2;
+import tools.library.view.refresh.tab.RefreshLayoutCoordinator;
 
 /**
  * 线性刷新
  * Tab：折叠头部。
- * RefreshLl2 + CoordinatorLayout（AppBarLayout + RecyclerView）折叠头部刷新用例。
+ * RefreshLayoutTab + CoordinatorLayout（AppBarLayout + RecyclerView）折叠头部刷新用例。
  * 折叠头部完全展开且列表到顶时，才允许下拉刷新。
  */
 public class RefreshCoordinatorFrg extends BaseRefreshFrg {
-    private RefreshLl2 refresh;
+    private RefreshLayoutCoordinator refresh;
     private AppBarLayout appBar;
     private int appBarOffset;
     private final AppBarLayout.OnOffsetChangedListener offsetListener =

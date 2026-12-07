@@ -6,14 +6,14 @@ import androidx.annotation.NonNull;
 
 import com.apparr.toolutile.R;
 
-import tools.library.view.refresh.RefreshLayoutRl;
+import tools.library.view.refresh.cover.RefreshLayoutCover;
 
 /**
  * Tab：覆盖刷新。
- * RefreshLayoutRl + RecyclerView 覆盖刷新用例：刷新头浮在列表上方，列表保持原位。
+ * RefreshLayoutCover + RecyclerView 覆盖刷新用例：刷新头浮在列表上方，列表保持原位。
  */
 public class RefreshOverlayFrg extends BaseRefreshFrg {
-    private RefreshLayoutRl refresh;
+    private RefreshLayoutCover refresh;
 
     public RefreshOverlayFrg() {
         super(R.layout.demo_refresh_overlay);

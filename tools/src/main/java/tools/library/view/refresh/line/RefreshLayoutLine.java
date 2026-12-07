@@ -1,4 +1,4 @@
-package tools.library.view.refresh.ll;
+package tools.library.view.refresh.line;
 
 import android.animation.Animator;
 import android.animation.ValueAnimator;
@@ -22,16 +22,16 @@ import tools.library.view.refresh.head.RefreshHeadView;
  * 下拉刷新容器。
  * 目前支持 RecyclerView 和 NestedScrollView 作为主滚动内容。
  */
-public class RefreshLl extends BaseRefreshLl {
+public class RefreshLayoutLine extends BaseRefreshLl {
 
     //主动刷新时展开刷新头的动画，避免直接修改高度造成界面跳变。
     private ValueAnimator refreshingAnimator;
 
-    public RefreshLl(Context context) {
+    public RefreshLayoutLine(Context context) {
         super(context);
     }
 
-    public RefreshLl(Context context, AttributeSet attrs) {
+    public RefreshLayoutLine(Context context, AttributeSet attrs) {
         super(context, attrs);
     }
 

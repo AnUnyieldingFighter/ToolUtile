@@ -7,14 +7,15 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.apparr.toolutile.R;
 
-import tools.library.view.refresh.ll.RefreshLl;
+import tools.library.view.refresh.line.RefreshLayoutLine;
 
 /**
+ *
  * Tab：列表。
  * RefreshLl + RecyclerView 列表刷新用例。
  */
 public class RefreshListFrg extends BaseRefreshFrg {
-    private RefreshLl refresh;
+    private RefreshLayoutLine refresh;
 
     public RefreshListFrg() {
         super(R.layout.demo_refresh_list);

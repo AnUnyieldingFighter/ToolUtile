@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package tools.library.view.refresh;
+package tools.library.view.refresh.cover;
 
 import android.content.Context;
 import android.content.res.TypedArray;
@@ -52,10 +52,12 @@ import com.bumptech.glide.Glide;
 
 
 /** 刷新头覆盖内容的下拉刷新容器，内部自动创建刷新头，内容保持原位。 */
-public class RefreshLayoutRl extends RelativeLayout implements NestedScrollingParent3, NestedScrollingParent2, NestedScrollingChild3, NestedScrollingChild2, NestedScrollingParent, NestedScrollingChild {
+public class RefreshLayoutCover extends RelativeLayout implements
+        NestedScrollingParent3, NestedScrollingParent2, NestedScrollingChild3, NestedScrollingChild2,
+        NestedScrollingParent, NestedScrollingChild {
 
 
-    private static String LOG_TAG = RefreshLayoutRl.class.getSimpleName();
+    private static String LOG_TAG = RefreshLayoutCover.class.getSimpleName();
 
     private static float DECELERATE_INTERPOLATION_FACTOR = 2f;
     private static int INVALID_POINTER = -1;
@@ -130,7 +132,7 @@ public class RefreshLayoutRl extends RelativeLayout implements NestedScrollingPa
 
     private boolean mEnableLegacyRequestDisallowInterceptTouch;
 
-    public RefreshLayoutRl(@NonNull Context context) {
+    public RefreshLayoutCover(@NonNull Context context) {
         this(context, null);
     }
 
@@ -216,7 +218,7 @@ public class RefreshLayoutRl extends RelativeLayout implements NestedScrollingPa
      * @param context
      * @param attrs
      */
-    public RefreshLayoutRl(@NonNull Context context, @Nullable AttributeSet attrs) {
+    public RefreshLayoutCover(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
 
         mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
@@ -1066,18 +1068,18 @@ public class RefreshLayoutRl extends RelativeLayout implements NestedScrollingPa
     }
 
     /**
-     * Classes that wish to override {@link RefreshLayoutRl#canChildScrollUp()} method
+     * Classes that wish to override {@link RefreshLayoutCover#canChildScrollUp()} method
      * behavior should implement this interface.
      */
     public interface OnChildScrollUpCallback {
         /**
-         * Callback that will be called when {@link RefreshLayoutRl#canChildScrollUp()} method
+         * Callback that will be called when {@link RefreshLayoutCover#canChildScrollUp()} method
          * is called to allow the implementer to override its behavior.
          *
          * @param parent TestTeam that this callback is overriding.
          * @param child  The child view of TestTeam.
          * @return Whether it is possible for the child view of parent layout to scroll up.
          */
-        boolean canChildScrollUp(@NonNull RefreshLayoutRl parent, @Nullable View child);
+        boolean canChildScrollUp(@NonNull RefreshLayoutCover parent, @Nullable View child);
     }
 }

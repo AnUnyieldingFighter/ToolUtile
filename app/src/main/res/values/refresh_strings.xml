@@ -4,7 +4,6 @@
     <string name="refresh_demo_list">列表</string>
     <string name="refresh_demo_scroll">长页面</string>
     <string name="refresh_demo_coordinator">折叠头部</string>
-    <string name="refresh_demo_linear">线性刷新</string>
     <string name="refresh_demo_overlay">覆盖刷新</string>
     <string name="refresh_demo_action">刷新</string>
     <string name="refresh_demo_enabled">下拉刷新开关</string>

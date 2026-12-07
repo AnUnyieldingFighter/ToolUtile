@@ -1,4 +1,4 @@
-package tools.library.view.refresh.ll;
+package tools.library.view.refresh.tab;
 
 import android.animation.Animator;
 import android.animation.ValueAnimator;
@@ -22,7 +22,7 @@ import tools.library.view.refresh.head.RefreshHeadView;
  * 只支持 CoordinatorLayout 的外层下拉刷新容器。
  *
  * 推荐结构：
- * RefreshLl2
+ * RefreshLayoutTab
  *   - RefreshHeadView
  *   - CoordinatorLayout(AppBarLayout + ViewPager2/列表内容)
  *
@@ -31,7 +31,7 @@ import tools.library.view.refresh.head.RefreshHeadView;
  * 2. AppBar 完全展开并且当前列表到顶后，才接管下拉，整体露出刷新头。
  * 3. 刷新中允许列表继续滚动，刷新头可被上滑收起，回到顶部后仍可再次拉出。
  */
-public class RefreshLl2 extends LinearLayout {
+public class RefreshLayoutCoordinator extends LinearLayout {
 
     private static final int STATE_IDLE = 0;
     private static final int STATE_DRAGGING = 1;
@@ -64,12 +64,12 @@ public class RefreshLl2 extends LinearLayout {
     private View horizontalTouchView;
     private final int[] tempLocation = new int[2];
 
-    public RefreshLl2(Context context) {
+    public RefreshLayoutCoordinator(Context context) {
         super(context);
         init(context);
     }
 
-    public RefreshLl2(Context context, @Nullable AttributeSet attrs) {
+    public RefreshLayoutCoordinator(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
         init(context);
     }

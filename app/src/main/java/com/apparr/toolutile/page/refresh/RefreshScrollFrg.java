@@ -7,14 +7,14 @@ import androidx.core.widget.NestedScrollView;
 
 import com.apparr.toolutile.R;
 
-import tools.library.view.refresh.ll.RefreshLl;
+import tools.library.view.refresh.line.RefreshLayoutLine;
 
 /**
  * Tab：长页面。
  * RefreshLl + NestedScrollView 长页面刷新用例。
  */
 public class RefreshScrollFrg extends BaseRefreshFrg {
-    private RefreshLl refresh;
+    private RefreshLayoutLine refresh;
 
     public RefreshScrollFrg() {
         super(R.layout.demo_refresh_scroll);
