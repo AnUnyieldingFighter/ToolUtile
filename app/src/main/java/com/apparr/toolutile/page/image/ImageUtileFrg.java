@@ -112,12 +112,14 @@ public class ImageUtileFrg extends Fragment {
         binding.imageDemoWidthField.setVisibility(needsWidth(operation) ? View.VISIBLE : View.GONE);
         binding.imageDemoHeightField.setVisibility(needsHeight(operation) ? View.VISIBLE : View.GONE);
         binding.imageDemoAngleField.setVisibility(operation == 7 ? View.VISIBLE : View.GONE);
+        binding.imageDemoSizeField.setVisibility(operation == 11 ? View.VISIBLE : View.GONE);
         binding.imageDemoCornerField.setVisibility(operation == 12 ? View.VISIBLE : View.GONE);
         binding.imageDemoSample.setVisibility(operation == 1 ? View.VISIBLE : View.GONE);
         binding.imageDemoConfig.setVisibility(operation == 14 ? View.VISIBLE : View.GONE);
         binding.imageDemoWidthField.setError(null);
         binding.imageDemoHeightField.setError(null);
         binding.imageDemoAngleField.setError(null);
+        binding.imageDemoSizeField.setError(null);
     }
 
     private boolean needsWidth(int operation) {
@@ -211,7 +213,8 @@ public class ImageUtileFrg extends Fragment {
         Integer width = needsWidth(operation) ? readNumber(binding.imageDemoWidthField, 1, 2048) : Integer.valueOf(480);
         Integer height = needsHeight(operation) ? readNumber(binding.imageDemoHeightField, 1, 2048) : Integer.valueOf(800);
         Integer angle = operation == 7 ? readNumber(binding.imageDemoAngleField, -360, 360) : Integer.valueOf(90);
-        if (width == null || height == null || angle == null) {
+        Integer targetSize = operation == 11 ? readNumber(binding.imageDemoSizeField, 1, 2048) : Integer.valueOf(10);
+        if (width == null || height == null || angle == null || targetSize == null) {
             return;
         }
         int sampleSize = 1 << binding.imageDemoSample.getSelectedItemPosition();
@@ -222,7 +225,7 @@ public class ImageUtileFrg extends Fragment {
         Context context = requireContext().getApplicationContext();
         File inputFile = sourceFile;
         submit(() -> executeOperation(context, inputFile, operation, width, height, angle,
-                sampleSize, corner, config), false);
+                sampleSize, targetSize, corner, config), false);
     }
 
     @Nullable
@@ -242,9 +245,12 @@ public class ImageUtileFrg extends Fragment {
 
     /** 各方法的实际用法；处理结果直接显示，不以成功提示代替图片结果。 */
     private DemoResult executeOperation(Context context, File inputFile, int operation,
-                                        int width, int height, int angle, int sampleSize,
+                                        int width, int height, int angle, int sampleSize, int targetSize,
                                         float corner, Bitmap.Config config) throws IOException {
-        Bitmap source = ImageUtile.decodeBitmap(inputFile.getAbsolutePath());
+        // 大小采样用例直接解码结果，避免先额外加载一份完整原图。
+        Bitmap source = operation == 11
+                ? ImageUtile.decodeSampledBitmap(inputFile.getAbsolutePath(), targetSize)
+                : ImageUtile.decodeBitmap(inputFile.getAbsolutePath());
         if (source == null) {
             return new DemoResult(null, context.getString(R.string.image_demo_failed,
                     context.getString(R.string.image_demo_null)));
@@ -326,10 +332,11 @@ public class ImageUtileFrg extends Fragment {
                     result = ImageUtile.decodeSampledBitmap(inputFile.getAbsolutePath());
                     call = "decodeSampledBitmap(path)";
                     break;
-                case 11: // JPEG 质量压缩
-                    result = ImageUtile.compressBitmapByJpegQuality(source);
-                    call = "compressBitmapByJpegQuality(bitmap)";
-                    detail = context.getString(R.string.image_demo_jpeg_result, call);
+                case 11: // 按文件大小估算采样：decodeSampledBitmap(path, size)，size 单位 M
+                    result = source;
+                    call = "decodeSampledBitmap(path, " + targetSize + ")";
+                    detail = context.getString(R.string.image_demo_size_sample_result, call,
+                            inputFile.getAbsolutePath(), ImageUtile.formatByteSize(inputFile.length()), targetSize);
                     break;
                 case 12: // 创建圆角图片
                     result = ImageUtile.createRoundedBitmap(source, corner);

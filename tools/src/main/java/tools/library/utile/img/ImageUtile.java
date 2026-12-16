@@ -448,7 +448,7 @@ public class ImageUtile {
      * @param reqHeight 期望高度，单位 px；不大于 0 时返回 1
      * @return 解码时赋给 options.inSampleSize 的采样值，仅为 1、2、4、8 或 16；无需采样或参数无效时为 1
      */
-    private static int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
+    public static int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
         if (options == null || reqWidth <= 0 || reqHeight <= 0) {
             // 解码配置为空或目标宽高无效，使用默认采样值，不缩小图片。
             return 1;
@@ -475,41 +475,6 @@ public class ImageUtile {
         }
         return 1;
     }
-
-    /**
-     * 将图片编码为不超过 2MiB（2 * 1024 * 1024 字节）的 JPEG，再解码为 Bitmap。
-     * 保持宽高，通过降低 JPEG 质量减小编码体积；JPEG 不保留透明通道。
-     * 返回的 Bitmap 是像素数据，其内存占用以及重新保存后的文件大小不受 2MiB 限制。
-     * 例如 compressBitmapByJpegQuality(bitmap)，内部按 100、90、80 直到 0 的顺序尝试 JPEG 质量。
-     *
-     * @param image 待压缩的位图；为空或已经回收时返回 null；不会回收传入的位图
-     * @return JPEG 数据解码后的位图；编码或解码失败、最低质量仍超过 2MiB 时返回 null。
-     * 仅降低质量仍无法满足体积要求时，需要调用方缩小图片尺寸后重试
-     */
-    public static Bitmap compressBitmapByJpegQuality(Bitmap image) {
-        if (image == null || image.isRecycled()) {
-            // 位图为空或已经回收，无法进行 JPEG 编码。
-            return null;
-        }
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        int imgMaxSize = 2 * 1024 * 1024;
-        // JPEG 质量限定在 0..100，最多编码 11 次；质量 100 仍是有损 JPEG 编码。
-        for (int quality = 100; quality >= 0; quality -= 10) {
-            baos.reset();
-            if (!image.compress(Bitmap.CompressFormat.JPEG, quality, baos)) {
-                // JPEG 编码失败，无法继续压缩。
-                return null;
-            }
-            if (baos.size() <= imgMaxSize) {
-                byte[] jpegBytes = baos.toByteArray();
-                // JPEG 解码失败时由 decodeByteArray 返回 null。
-                return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.length);
-            }
-        }
-        // 最低质量仍超过 2MiB，需要缩小图片尺寸后重试。
-        return null;
-    }
-
 
     /**
      * 创建相同宽高的圆角图片，圆角外的像素透明，不修改原图。
