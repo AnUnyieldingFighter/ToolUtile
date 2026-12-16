@@ -24,7 +24,7 @@
     <string name="image_demo_null">方法返回 null</string>
     <string name="image_demo_invalid_number">请输入 %1$d 到 %2$d 之间的整数</string>
     <string name="image_demo_scaled_too_tall">缩放后的高度超过 2048px，请减小目标宽度</string>
-    <string name="image_demo_size_sample_result">%1$s\n源文件：%2$s\n源文件大小：%3$s\n目标大小：%4$dM（1M = 1024 × 1024 字节）\n按文件大小估算采样，最大为 16；再次保存不保证小于目标。源文件小于目标时不缩小。</string>
+    <string name="image_demo_size_sample_result">%1$s\n源文件：%2$s\n源文件大小：%3$s\n目标大小：%4$dM（1M = 1024 × 1024 字节）\n采样后实际编码检查，超限时等比缩小一次；仍超限则返回 null。保存须使用原格式、质量 100；像素内存不受目标大小限制。</string>
     <string name="image_demo_png_saved">%1$s\nPNG 数据：%2$d 字节\n输出文件：%3$s</string>
     <string name="image_demo_sample_result">calculateInSampleSize(options, %1$d, %2$d) = %3$d\n原图尺寸：%4$d × %5$d px</string>
     <string-array name="image_demo_operations">
@@ -39,7 +39,7 @@
         <item>编码 PNG 并保存</item>
         <item>计算采样值</item>
         <item>采样读取缩略图</item>
-        <item>按文件大小估算采样</item>
+        <item>按文件大小采样并微调</item>
         <item>创建圆角图片</item>
         <item>复制为 ARGB_8888</item>
         <item>指定像素配置复制</item>

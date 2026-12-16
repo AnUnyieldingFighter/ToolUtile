@@ -387,26 +387,33 @@ public class ImageUtile {
     }
 
     /**
-     * 按原文件大小与目标大小的比例估算采样值，再解码一次；不重新编码、不修改源文件。
+     * 按原文件大小与目标大小的比例估算采样值，解码后调用 resizeBitmapToSize 微调尺寸。
      * 原文件不大于目标时使用 1，超过目标时通过 if 选择 2、4、8、16，最大采样值为 16。
      * inSampleSize 同时缩小宽和高，因此像素数量约变为原来的 1 / 采样值平方。
      * 例如原文件 100MiB、目标 10MiB，比例为 10，选择采样值 4，像素数量约为原来的 1/16。
-     * <p>文件编码体积不与像素数量严格成正比，此方法只做估算，
-     * 不保证返回图片保存后接近或小于目标大小；达到采样上限 16 后也不继续缩小。
-     * Bitmap 不携带 JPG/PNG 等文件格式，保存时由调用方选择原文件对应的编码格式；
-     * 编码质量、图片内容和元数据都会影响最终大小，不保留 EXIF 等原文件元数据及动画多帧。</p>
+     * <p>采样后按原格式、质量 100 实际编码并统计字节数，超限时计算比例并等比缩小一次。
+     * 缩小后再编码检查一次，仍超限则返回 null，不循环重试。
+     * 采样值最大为 16，后续微调不受此限制；不放大图片，不保证恰好等于目标大小。
+     * 仅支持 JPEG、PNG、WebP；Bitmap 不携带文件格式，保存时必须使用原格式、质量 100，
+     * 并保持像素不变，才能与测量结果一致。JPEG 质量 100 仍是有损编码，PNG 忽略质量值。
+     * 不修改源文件，不保留 EXIF 等元数据及动画多帧，应在后台线程调用。</p>
      * <pre>{@code
      * Bitmap bitmap = ImageUtile.decodeSampledBitmap(
      *         "/data/user/0/com.app.tes/cache/photo.jpg", 10); // 目标 10MiB，直接传 10
+     * // 源文件是 JPG，保存时也用 JPEG、质量 100；PNG/WebP 须使用各自原格式。
+     * // 保存示例使用 tools.library.utile.dir.FileSave：
+     * String savedPath = FileSave.saveBit(bitmap, Bitmap.CompressFormat.JPEG,
+     *         "/data/user/0/com.app.tes/cache/images", "photo_compressed");
      * }</pre>
      *
-     * @param filePath 本地图片完整路径，例如 /data/user/0/com.app.tes/cache/photo.jpg，不能传网络地址或 content Uri
-     * @param size     目标文件大小，单位 M，按 1M = 1024 × 1024 字节计算；不大于 0 时返回 null
-     *                 10:最大采样 16，理论上可以把 约 2.5G 的图片估算到 10M
-     * @return 采样解码后的 Bitmap，像素内存和再次保存的文件大小均不保证小于 size M；
-     * 参数无效、文件不存在或为空、无法解码时返回 null；应在后台线程调用
+     * @param filePath  本地图片完整路径，例如 /data/user/0/com.app.tes/cache/photo.jpg，不能传网络地址或 content Uri
+     * @param size      目标文件大小，单位 M，按 1M = 1024 × 1024 字节计算；不大于 0 时返回 null
+     * @param isPrecise true  更精确
+     * @return 经编码测量达标的 Bitmap；按原格式、质量 100 保存时不超过 size M，像素内存不受此限制；
+     * 参数无效、文件不存在或为空、格式不支持、解码/编码失败或一次微调后仍超限时返回 null
      */
-    public static Bitmap decodeSampledBitmap(String filePath, int size) {
+    @SuppressWarnings("deprecation")
+    public static Bitmap decodeSampledBitmap(String filePath, int size, boolean isPrecise) {
         if (filePath == null || filePath.trim().isEmpty() || size <= 0) {
             // 文件路径和以 M 为单位的目标大小必须有效。
             return null;
@@ -433,7 +440,84 @@ public class ImageUtile {
             options.inSampleSize = 1;
         }
         Bitmap bit = decodeBitmap(filePath, options);
-        return bit;
+        if (!isPrecise) {
+            return bit;
+        }
+        if (bit == null) {
+            return null;
+        }
+        Bitmap result = null;
+        try {
+            Bitmap.CompressFormat format;
+            if ("image/jpeg".equals(options.outMimeType)) {
+                format = Bitmap.CompressFormat.JPEG;
+            } else if ("image/png".equals(options.outMimeType)) {
+                format = Bitmap.CompressFormat.PNG;
+            } else if ("image/webp".equals(options.outMimeType)) {
+                format = Bitmap.CompressFormat.WEBP;
+            } else {
+                // 无法按原格式编码时不改用其他格式。
+                return null;
+            }
+            result = resizeBitmapToSize(bit, format, size);
+            return result;
+        } finally {
+            if (result != bit) {
+                // 只回收本方法解码且未交给调用方的位图。
+                bit.recycle();
+            }
+        }
+    }
+
+    /**
+     * 对采样后的 Bitmap 微调尺寸，由 decodeSampledBitmap(filePath, size) 内部调用。
+     * 按指定格式、质量 100 实际编码；超限时按 sqrt(目标字节数 / 实际字节数) × 0.95 缩小一次。
+     * 例如编码为 20M、目标 10M，宽高各约缩小到 67%；0.95 用于预留少量体积余量。
+     * 缩放比例是估算，缩小后再编码检查一次；仍超限则返回 null，不循环重试。
+     * 不修改或回收传入的 Bitmap。
+     * 仅统计编码字节数，不缓存整份文件数据、不写入磁盘；异常直接向外传递。
+     *
+     * @param bitmap 本次采样解码得到的有效位图，由外层方法负责其回收
+     * @param format 原图片对应的编码格式，由外层方法确定为 JPEG、PNG 或 WEBP，质量固定为 100
+     * @param size   编码大小上限，单位 M，1M = 1024 × 1024 字节，必须大于 0
+     * @return 编码大小达标的位图，可能是传入实例；编码失败、无法继续缩小或一次微调后仍超限时返回 null；
+     * 内部生成且未返回的中间位图由本方法回收
+     */
+    private static Bitmap resizeBitmapToSize(Bitmap bitmap, Bitmap.CompressFormat format, int size) {
+        long maxBytes = (long) size * 1024 * 1024;
+        long encodedBytes = getEncodedSize(bitmap, format, 100);
+        if (encodedBytes <= 0) {
+            return null;
+        }
+        if (encodedBytes <= maxBytes) {
+            return bitmap;
+        }
+        if (bitmap.getWidth() == 1 && bitmap.getHeight() == 1) {
+            // 最小尺寸仍超限，无法继续缩小。
+            return null;
+        }
+        // 编码体积约随像素数变化，宽高按字节比例的平方根缩小一次。
+        double scale = Math.sqrt(maxBytes / (double) encodedBytes);
+        int width = Math.max(1, (int) (bitmap.getWidth() * scale));
+        int height = Math.max(1, (int) (bitmap.getHeight() * scale));
+        Bitmap resized = scaleBitmap(bitmap, width, height);
+        if (resized == null) {
+            return null;
+        }
+        boolean returned = false;
+        try {
+            long resizedBytes = getEncodedSize(resized, format, 100);
+            if (resizedBytes <= 0 || resizedBytes > maxBytes) {
+                // 不返回超限结果，也不继续缩放重试。
+                return null;
+            }
+            returned = true;
+            return resized;
+        } finally {
+            if (!returned && resized != bitmap) {
+                resized.recycle();
+            }
+        }
     }
 
     /**

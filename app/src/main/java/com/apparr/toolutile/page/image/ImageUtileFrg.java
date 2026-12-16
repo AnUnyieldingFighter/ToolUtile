@@ -332,7 +332,7 @@ public class ImageUtileFrg extends Fragment {
                     result = ImageUtile.decodeSampledBitmap(inputFile.getAbsolutePath());
                     call = "decodeSampledBitmap(path)";
                     break;
-                case 11: // 按文件大小估算采样：decodeSampledBitmap(path, size)，size 单位 M
+                case 11: // 按文件大小采样并微调：decodeSampledBitmap(path, size)，size 单位 M
                     result = source;
                     call = "decodeSampledBitmap(path, " + targetSize + ")";
                     detail = context.getString(R.string.image_demo_size_sample_result, call,
