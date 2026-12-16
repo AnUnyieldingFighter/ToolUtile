@@ -432,7 +432,8 @@ public class ImageUtile {
         } else {
             options.inSampleSize = 1;
         }
-        return decodeBitmap(filePath, options);
+        Bitmap bit = decodeBitmap(filePath, options);
+        return bit;
     }
 
     /**
