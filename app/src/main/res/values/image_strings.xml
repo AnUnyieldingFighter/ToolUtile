@@ -18,6 +18,7 @@
     <string name="image_demo_processing">正在处理…</string>
     <string name="image_demo_ready">图片已准备好\n本地文件：%1$s\nPNG 文件大小：%2$d 字节</string>
     <string name="image_demo_metadata">%1$d × %2$d px\n像素内存：%3$s\n%4$s</string>
+    <string name="image_demo_encoded_metadata">%1$d × %2$d px\n像素内存：%3$s\n%4$s\nPNG 编码：%5$s\nJPG 编码（质量 90）：%6$s</string>
     <string name="image_demo_failed">处理失败：%1$s</string>
     <string name="image_demo_null">方法返回 null</string>
     <string name="image_demo_invalid_number">请输入 %1$d 到 %2$d 之间的整数</string>

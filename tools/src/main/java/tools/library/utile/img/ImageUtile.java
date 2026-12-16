@@ -21,6 +21,7 @@ import android.graphics.drawable.Drawable;
 import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.Locale;
 
 
@@ -302,6 +303,59 @@ public class ImageUtile {
     }
 
     /**
+     * 实际进行 PNG 编码并统计字节数，不保存文件，也不缓存完整编码数据。
+     * 需要遍历图片像素，应在后台线程调用；不会修改或回收原图。
+     * 用法：long bytes = ImageUtile.getPngEncodedSize(bitmap);
+     *
+     * @param bitmap 待编码的位图；为空或已回收时返回 -1
+     * @return PNG 编码后的字节数；编码失败时返回 -1，底层异常直接向外传递
+     */
+    public static long getPngEncodedSize(Bitmap bitmap) {
+        return getEncodedSize(bitmap, Bitmap.CompressFormat.PNG, 100);
+    }
+
+    /**
+     * 按指定质量实际进行 JPG 编码并统计字节数，不保存文件，也不缓存完整编码数据。
+     * JPG 不保留透明通道；只有使用同一格式和质量保存时，大小才具有可比性。
+     * 应在后台线程调用；用法：long bytes = ImageUtile.getJpegEncodedSize(bitmap, 90);
+     *
+     * @param bitmap 待编码的位图；为空或已回收时返回 -1
+     * @param quality JPG 质量，范围 0..100；超出范围返回 -1，不自动修正
+     * @return JPG 编码后的字节数；编码失败时返回 -1，底层异常直接向外传递
+     */
+    public static long getJpegEncodedSize(Bitmap bitmap, int quality) {
+        return getEncodedSize(bitmap, Bitmap.CompressFormat.JPEG, quality);
+    }
+
+    private static long getEncodedSize(Bitmap bitmap, Bitmap.CompressFormat format, int quality) {
+        if (bitmap == null || bitmap.isRecycled() || quality < 0 || quality > 100) {
+            // 位图或编码质量无效，不能计算大小。
+            return -1;
+        }
+        EncodedSizeStream output = new EncodedSizeStream();
+        if (!bitmap.compress(format, quality, output) || output.byteCount == 0) {
+            // 编码失败或没有生成数据，不使用像素内存大小代替编码大小。
+            return -1;
+        }
+        return output.byteCount;
+    }
+
+    /** 仅累计编码器写入的字节数，避免为查询大小额外持有整份 PNG/JPG 数据。 */
+    private static class EncodedSizeStream extends OutputStream {
+        private long byteCount;
+
+        @Override
+        public void write(int value) {
+            byteCount++;
+        }
+
+        @Override
+        public void write(byte[] buffer, int offset, int length) {
+            byteCount += length;
+        }
+    }
+
+    /**
      * 根据原图尺寸和目标尺寸计算解码采样值，本方法自身不读取或修改图片。
      * 使用 1、2、4、8 等采样值，仅在采样后的宽和高都不小于目标时继续增大采样值。
      * 例如原图 500px × 800px、目标 480px × 800px，返回 1；
@@ -445,6 +499,21 @@ public class ImageUtile {
             return "0B";
         }
         long byteCount = (long) bit.getRowBytes() * bit.getHeight();
+        return formatByteSize(byteCount);
+    }
+
+    /**
+     * 按 1024 进制格式化字节数，例如 512B、25.3K、5.9M、2.3G。
+     * 可用于 getPngEncodedSize、getJpegEncodedSize 的结果，不执行图片编码。
+     *
+     * @param byteCount 大小，单位为字节；负数表示查询失败
+     * @return 带单位的文本，非字节单位保留一位小数；负数返回 "UNKNOWN"
+     */
+    public static String formatByteSize(long byteCount) {
+        if (byteCount < 0) {
+            // 大小查询失败，不能显示为 0 字节。
+            return "UNKNOWN";
+        }
         if (byteCount < 1024) {
             return byteCount + "B";
         }

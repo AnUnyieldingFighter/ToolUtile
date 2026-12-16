@@ -376,6 +376,8 @@ public class ImageUtileFrg extends Fragment {
                         exception.getClass().getSimpleName()));
             }
             DemoResult result = completed;
+            // PNG/JPG 需要实际编码，必须在后台统计，主线程只更新已计算好的文本。
+            String bitmapInfo = result.bitmap == null ? "" : describeBitmap(context, result.bitmap);
             mainHandler.post(() -> {
                 if (binding == null || requestVersion != version) {
                     if (result.bitmap != null) {
@@ -386,12 +388,12 @@ public class ImageUtileFrg extends Fragment {
                 if (replaceSource && result.bitmap != null) {
                     sourceReady = true;
                     binding.imageDemoSource.setImageBitmap(result.bitmap);
-                    binding.imageDemoSourceInfo.setText(describeBitmap(result.bitmap));
+                    binding.imageDemoSourceInfo.setText(bitmapInfo);
                     binding.imageDemoOutput.setImageDrawable(null);
                     binding.imageDemoOutputInfo.setText("");
                 } else if (!replaceSource) {
                     binding.imageDemoOutput.setImageBitmap(result.bitmap);
-                    binding.imageDemoOutputInfo.setText(result.bitmap == null ? "" : describeBitmap(result.bitmap));
+                    binding.imageDemoOutputInfo.setText(bitmapInfo);
                 }
                 binding.imageDemoStatus.setText(result.detail);
                 setBusy(false);
@@ -399,10 +401,13 @@ public class ImageUtileFrg extends Fragment {
         });
     }
 
-    /** 这两个查询方法在每张原图和结果的元数据展示中同时演示。 */
-    private String describeBitmap(Bitmap bitmap) {
-        return getString(R.string.image_demo_metadata, bitmap.getWidth(), bitmap.getHeight(),
-                ImageUtile.formatBitmapMemorySize(bitmap), ImageUtile.getBitmapConfigName(bitmap));
+    /** 对同一张位图分别显示像素内存、PNG 编码大小及质量 90 的 JPG 编码大小。 */
+    private String describeBitmap(Context context, Bitmap bitmap) {
+        long pngBytes = ImageUtile.getPngEncodedSize(bitmap);
+        long jpegBytes = ImageUtile.getJpegEncodedSize(bitmap, 90);
+        return context.getString(R.string.image_demo_encoded_metadata, bitmap.getWidth(), bitmap.getHeight(),
+                ImageUtile.formatBitmapMemorySize(bitmap), ImageUtile.getBitmapConfigName(bitmap),
+                ImageUtile.formatByteSize(pngBytes), ImageUtile.formatByteSize(jpegBytes));
     }
 
     private void setBusy(boolean busy) {
