@@ -19,6 +19,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -73,7 +74,8 @@ public class ImageUtile {
             return null;
         }
         try (FileInputStream inputStream = new FileInputStream(filePath)) {
-            return BitmapFactory.decodeStream(inputStream, null, opts);
+            Bitmap bit = BitmapFactory.decodeStream(inputStream, null, opts);
+            return bit;
         } catch (IOException | IllegalArgumentException | SecurityException exception) {
             // 文件无法读取、解码配置无效或没有访问权限。
             return null;
@@ -83,23 +85,6 @@ public class ImageUtile {
         }
     }
 
-
-    /**
-     * 分别按目标宽、高缩放图片；目标宽高比与原图不同时，图片会被拉伸。
-     * 例如 scaleBitmap(bitmap, 200, 100) 将图片缩放到约 200px × 100px。
-     *
-     * @param bitmap 原始位图；为空或已经回收时返回 null
-     * @param w      目标宽度，单位 px；不大于 0 时返回 null
-     * @param h      目标高度，单位 px；不大于 0 时返回 null
-     * @return 指定宽高的位图；参数无效时返回 null，无需缩放时可能返回原实例
-     */
-    public static Bitmap scaleBitmap(Bitmap bitmap, int w, int h) {
-        if (bitmap == null || bitmap.isRecycled() || w <= 0 || h <= 0) {
-            // 原图为空、已经回收或目标宽高无效，无法缩放。
-            return null;
-        }
-        return Bitmap.createScaledBitmap(bitmap, w, h, true);
-    }
 
     /**
      * 按目标宽度等比缩放图片，高度自动保持原图比例。
@@ -121,6 +106,45 @@ public class ImageUtile {
             return null;
         }
         return scaleBitmap(bitmap, newWidth, (int) newHeight);
+    }
+
+    /**
+     * 按目标高度等比缩放图片，宽度自动保持原图比例。
+     * 例如原图 400px × 200px，scaleBitmapToHeight(bitmap, 100) 得到约 200px × 100px。
+     *
+     * @param bitmap    原始位图；为空或已经回收时返回 null
+     * @param newHeight 目标高度，单位 px；不大于 0 时返回 null
+     * @return 等比缩放后的位图，宽度四舍五入且至少为 1px；参数无效或宽度超过 int 范围时返回 null。
+     * 无需缩放时可能返回原实例
+     */
+    public static Bitmap scaleBitmapToHeight(Bitmap bitmap, int newHeight) {
+        if (bitmap == null || bitmap.isRecycled() || newHeight <= 0) {
+            // 原图为空、已经回收或目标高度无效，无法等比缩放。
+            return null;
+        }
+        long newWidth = Math.max(1L, Math.round(bitmap.getWidth() * (double) newHeight / bitmap.getHeight()));
+        if (newWidth > Integer.MAX_VALUE) {
+            // 等比计算后的宽度超出位图尺寸范围。
+            return null;
+        }
+        return scaleBitmap(bitmap, (int) newWidth, newHeight);
+    }
+
+    /**
+     * 分别按目标宽、高缩放图片；目标宽高比与原图不同时，图片会被拉伸。
+     * 例如 scaleBitmap(bitmap, 200, 100) 将图片缩放到约 200px × 100px。
+     *
+     * @param bitmap 原始位图；为空或已经回收时返回 null
+     * @param w      目标宽度，单位 px；不大于 0 时返回 null
+     * @param h      目标高度，单位 px；不大于 0 时返回 null
+     * @return 指定宽高的位图；参数无效时返回 null，无需缩放时可能返回原实例
+     */
+    public static Bitmap scaleBitmap(Bitmap bitmap, int w, int h) {
+        if (bitmap == null || bitmap.isRecycled() || w <= 0 || h <= 0) {
+            // 原图为空、已经回收或目标宽高无效，无法缩放。
+            return null;
+        }
+        return Bitmap.createScaledBitmap(bitmap, w, h, true);
     }
 
     /**
@@ -319,7 +343,7 @@ public class ImageUtile {
      * JPG 不保留透明通道；只有使用同一格式和质量保存时，大小才具有可比性。
      * 应在后台线程调用；用法：long bytes = ImageUtile.getJpegEncodedSize(bitmap, 90);
      *
-     * @param bitmap 待编码的位图；为空或已回收时返回 -1
+     * @param bitmap  待编码的位图；为空或已回收时返回 -1
      * @param quality JPG 质量，范围 0..100；超出范围返回 -1，不自动修正
      * @return JPG 编码后的字节数；编码失败时返回 -1，底层异常直接向外传递
      */
@@ -340,51 +364,6 @@ public class ImageUtile {
         return output.byteCount;
     }
 
-    /** 仅累计编码器写入的字节数，避免为查询大小额外持有整份 PNG/JPG 数据。 */
-    private static class EncodedSizeStream extends OutputStream {
-        private long byteCount;
-
-        @Override
-        public void write(int value) {
-            byteCount++;
-        }
-
-        @Override
-        public void write(byte[] buffer, int offset, int length) {
-            byteCount += length;
-        }
-    }
-
-    /**
-     * 根据原图尺寸和目标尺寸计算解码采样值，本方法自身不读取或修改图片。
-     * 使用 1、2、4、8 等采样值，仅在采样后的宽和高都不小于目标时继续增大采样值。
-     * 例如原图 500px × 800px、目标 480px × 800px，返回 1；
-     * 原图 4000px × 3000px、目标 1000px × 1000px，返回 2，解码尺寸约为 2000px × 1500px。
-     * 此算法优先保留足够像素，不保证输出落在目标宽高以内；需要精确尺寸时解码后再缩放。
-     *
-     * @param options   已通过 inJustDecodeBounds=true 解码填充的配置；为空或原图尺寸无效时返回 1
-     * @param reqWidth  期望宽度，单位 px；不大于 0 时返回 1
-     * @param reqHeight 期望高度，单位 px；不大于 0 时返回 1
-     * @return 解码时赋给 options.inSampleSize 的采样值；无需采样或参数无效时为 1
-     */
-    public static int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
-        if (options == null || reqWidth <= 0 || reqHeight <= 0) {
-            // 解码配置为空或目标宽高无效，使用默认采样值，不缩小图片。
-            return 1;
-        }
-        int height = options.outHeight;
-        int width = options.outWidth;
-        int inSampleSize = 1;
-        if (width <= 0 || height <= 0) {
-            return inSampleSize;
-        }
-        // 先除以当前采样值再除以 2，避免计算下一档采样值时整数溢出。
-        while (width / inSampleSize / 2 >= reqWidth
-                && height / inSampleSize / 2 >= reqHeight) {
-            inSampleSize *= 2;
-        }
-        return inSampleSize;
-    }
 
     /**
      * 先读取本地图片尺寸，再以 480px × 800px 为参考计算采样值并重新解码。
@@ -405,6 +384,96 @@ public class ImageUtile {
         options.inSampleSize = calculateInSampleSize(options, 480, 800);
         options.inJustDecodeBounds = false;
         return decodeBitmap(filePath, options);
+    }
+
+    /**
+     * 按原文件大小与目标大小的比例估算采样值，再解码一次；不重新编码、不修改源文件。
+     * 原文件不大于目标时使用 1，超过目标时通过 if 选择 2、4、8、16，最大采样值为 16。
+     * inSampleSize 同时缩小宽和高，因此像素数量约变为原来的 1 / 采样值平方。
+     * 例如原文件 100MiB、目标 10MiB，比例为 10，选择采样值 4，像素数量约为原来的 1/16。
+     * <p>文件编码体积不与像素数量严格成正比，此方法只做估算，
+     * 不保证返回图片保存后接近或小于目标大小；达到采样上限 16 后也不继续缩小。
+     * Bitmap 不携带 JPG/PNG 等文件格式，保存时由调用方选择原文件对应的编码格式；
+     * 编码质量、图片内容和元数据都会影响最终大小，不保留 EXIF 等原文件元数据及动画多帧。</p>
+     * <pre>{@code
+     * Bitmap bitmap = ImageUtile.decodeSampledBitmap(
+     *         "/data/user/0/com.app.tes/cache/photo.jpg", 10); // 目标 10MiB，直接传 10
+     * }</pre>
+     *
+     * @param filePath 本地图片完整路径，例如 /data/user/0/com.app.tes/cache/photo.jpg，不能传网络地址或 content Uri
+     * @param size     目标文件大小，单位 M，按 1M = 1024 × 1024 字节计算；不大于 0 时返回 null
+     *                 10:最大采样 16，理论上可以把 约 2.5G 的图片估算到 10M
+     * @return 采样解码后的 Bitmap，像素内存和再次保存的文件大小均不保证小于 size M；
+     * 参数无效、文件不存在或为空、无法解码时返回 null；应在后台线程调用
+     */
+    public static Bitmap decodeSampledBitmap(String filePath, int size) {
+        if (filePath == null || filePath.trim().isEmpty() || size <= 0) {
+            // 文件路径和以 M 为单位的目标大小必须有效。
+            return null;
+        }
+        File file = new File(filePath);
+        long sourceBytes = file.length();
+        if (!file.isFile() || sourceBytes <= 0) {
+            return null;
+        }
+        // 先转为 long 再计算字节数，避免较大的 M 数值发生 int 溢出。
+        long targetBytes = (long) size * 1024 * 1024;
+        double sizeRatio = sourceBytes / (double) targetBytes;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        // 按像素数量与采样值平方的关系选择档位；比例超过 256 时仍最多采样 16。
+        if (sizeRatio > 64) {
+            options.inSampleSize = 16;
+        } else if (sizeRatio > 16) {
+            options.inSampleSize = 8;
+        } else if (sizeRatio > 4) {
+            options.inSampleSize = 4;
+        } else if (sizeRatio > 1) {
+            options.inSampleSize = 2;
+        } else {
+            options.inSampleSize = 1;
+        }
+        return decodeBitmap(filePath, options);
+    }
+
+    /**
+     * 根据原图尺寸和目标尺寸计算解码采样值，本方法自身不读取或修改图片。
+     * 取宽、高整数缩放比例中的较小值，通过 if 选择 1、2、4、8、16，最大采样值为 16。
+     * 比例不足 1 时返回 1；其余情况选择不超过该比例的最大档位，避免采样后任一边小于目标。
+     * 例如原图 500px × 800px、目标 480px × 800px，返回 1；
+     * 原图 4000px × 3000px、目标 1000px × 1000px，返回 2，解码尺寸约为 2000px × 1500px。
+     * 此算法优先保留足够像素，不保证输出落在目标宽高以内；需要精确尺寸时解码后再缩放。
+     *
+     * @param options   已通过 inJustDecodeBounds=true 解码填充的配置；为空或原图尺寸无效时返回 1
+     * @param reqWidth  期望宽度，单位 px；不大于 0 时返回 1
+     * @param reqHeight 期望高度，单位 px；不大于 0 时返回 1
+     * @return 解码时赋给 options.inSampleSize 的采样值，仅为 1、2、4、8 或 16；无需采样或参数无效时为 1
+     */
+    private static int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
+        if (options == null || reqWidth <= 0 || reqHeight <= 0) {
+            // 解码配置为空或目标宽高无效，使用默认采样值，不缩小图片。
+            return 1;
+        }
+        int height = options.outHeight;
+        int width = options.outWidth;
+        if (width <= 0 || height <= 0) {
+            return 1;
+        }
+        // 取较小比例，避免其中一边因采样过大而小于目标；比例不足 1 时不缩小。
+        int scaleRatio = Math.min(width / reqWidth, height / reqHeight);
+        // 从大到小直接判断，比例达到 16 或更大时统一返回 16。
+        if (scaleRatio >= 16) {
+            return 16;
+        }
+        if (scaleRatio >= 8) {
+            return 8;
+        }
+        if (scaleRatio >= 4) {
+            return 4;
+        }
+        if (scaleRatio >= 2) {
+            return 2;
+        }
+        return 1;
     }
 
     /**

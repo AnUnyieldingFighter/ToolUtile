@@ -77,6 +77,11 @@ public class MediaStoreUtile {
         }
     }
 
+    //保存图片
+    public static Uri saveImage(Context context, Bitmap bitmap, String displayName, String albumName) {
+        return saveImage(context, bitmap, displayName, Bitmap.CompressFormat.PNG, 100, albumName);
+    }
+
     /**
      * 将 Bitmap 编码后保存到相册，不修改、不回收原 Bitmap。
      * JPG 不保留透明通道；PNG 为无损格式；Bitmap 中不包含原文件的 EXIF 信息。
@@ -149,17 +154,17 @@ public class MediaStoreUtile {
      * 按扩展名判断媒体类型；只复制文件内容，不校验内容是否真的是对应格式。
      * 应在后台线程调用，不解码、不压缩、不转码，也不删除或修改源文件。
      *
-     * @param context 上下文，用于操作系统媒体库；null 时返回 null
+     * @param context    上下文，用于操作系统媒体库；null 时返回 null
      * @param sourceFile 要复制的非空本地文件，例如图片 /data/user/0/com.app.tes/cache/photo.jpg，
      *                   或视频 /data/user/0/com.app.tes/cache/video.mp4；调用方须具有读取权限，
      *                   使用 sourceFile.getName() 作为保存文件名，扩展名须能识别且与 video 指定的类别一致
-     * @param albumName 单层相册名称，例如 nbc，不能传完整路径或多层目录；
-     *                  图片保存到 Pictures/nbc，视频保存到 Movies/nbc；
-     *                  null 或空字符串表示 Pictures 或 Movies 根目录，纯空白名称无效
-     * @param video true 表示复制视频到视频媒体库及 Movies 目录，文件类型须为 video/*；
-     *              false 表示复制图片到图片媒体库及 Pictures 目录，文件类型须为 image/*
+     * @param albumName  单层相册名称，例如 nbc，不能传完整路径或多层目录；
+     *                   图片保存到 Pictures/nbc，视频保存到 Movies/nbc；
+     *                   null 或空字符串表示 Pictures 或 Movies 根目录，纯空白名称无效
+     * @param video      true 表示复制视频到视频媒体库及 Movies 目录，文件类型须为 video/*；
+     *                   false 表示复制图片到图片媒体库及 Pictures 目录，文件类型须为 image/*
      * @return 保存后的 content Uri；源文件不存在、不是普通文件、为空、名称或类型无效、
-     *         context 或相册名无效、相册记录未完成保存时返回 null；同名时生成新名称，不覆盖已有文件
+     * context 或相册名无效、相册记录未完成保存时返回 null；同名时生成新名称，不覆盖已有文件
      * @throws IOException 读取源文件、创建目录、写入或关闭流、删除未完成文件失败；
      *                     本方法向外传递，由公开保存入口记录日志并转换为 null
      */
@@ -221,20 +226,20 @@ public class MediaStoreUtile {
      * 共用保存流程：创建记录 → 写入并关闭输出流 → 发布；失败时清理本次创建的内容。
      * 应在后台线程调用，由图片、Bitmap 和视频保存入口共用。
      *
-     * @param context 上下文，用于获取 ContentResolver 操作系统媒体库；null 时返回 null
+     * @param context     上下文，用于获取 ContentResolver 操作系统媒体库；null 时返回 null
      * @param displayName 带扩展名的单个文件名，例如 photo.jpg、video.mp4，不能传完整路径；
      *                    同名时生成新名称，不覆盖已有文件
-     * @param mimeType 实际写入内容的 MIME 类型，例如 image/jpeg、image/png、video/mp4；
-     *                 由调用入口确定，必须与文件扩展名、内容及 video 指定的媒体类别一致
-     * @param albumName 单层相册名称，例如 nbc，不能传路径或多层目录；
-     *                  图片保存到 Pictures/nbc，视频保存到 Movies/nbc；
-     *                  null 或空字符串表示直接保存到 Pictures 或 Movies 根目录，纯空白名称无效
-     * @param video true 表示保存视频，使用视频媒体库及 Movies 目录；
-     *              false 表示保存图片，使用图片媒体库及 Pictures 目录
-     * @param writer 非 null 的内容写入回调，将文件内容或 Bitmap 编码数据写入提供的输出流；
-     *               写入成功返回 true，编码失败返回 false；输出流由本方法关闭，回调不要关闭它
+     * @param mimeType    实际写入内容的 MIME 类型，例如 image/jpeg、image/png、video/mp4；
+     *                    由调用入口确定，必须与文件扩展名、内容及 video 指定的媒体类别一致
+     * @param albumName   单层相册名称，例如 nbc，不能传路径或多层目录；
+     *                    图片保存到 Pictures/nbc，视频保存到 Movies/nbc；
+     *                    null 或空字符串表示直接保存到 Pictures 或 Movies 根目录，纯空白名称无效
+     * @param video       true 表示保存视频，使用视频媒体库及 Movies 目录；
+     *                    false 表示保存图片，使用图片媒体库及 Pictures 目录
+     * @param writer      非 null 的内容写入回调，将文件内容或 Bitmap 编码数据写入提供的输出流；
+     *                    写入成功返回 true，编码失败返回 false；输出流由本方法关闭，回调不要关闭它
      * @return 完成写入和发布后的 content Uri；参数校验不通过、插入记录失败、
-     *         无法取得输出流、回调返回 false 或更新记录失败时返回 null
+     * 无法取得输出流、回调返回 false 或更新记录失败时返回 null
      * @throws IOException 创建目录、读写或关闭流、删除未完成文件失败；
      *                     本方法向外传递，由公开保存入口记录日志并转换为 null
      */
@@ -331,7 +336,7 @@ public class MediaStoreUtile {
      * 已有保存异常时只附加清理异常；没有保存异常时，向外传递首个清理异常。
      */
     private static void deleteIncompleteMedia(ContentResolver resolver, Uri mediaUri,
-                                               File legacyFile, Throwable saveFailure) throws IOException {
+                                              File legacyFile, Throwable saveFailure) throws IOException {
         Throwable failure = saveFailure;
         try {
             if (mediaUri != null) {
