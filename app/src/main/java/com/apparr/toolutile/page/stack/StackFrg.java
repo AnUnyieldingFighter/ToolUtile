@@ -84,17 +84,14 @@ public class StackFrg extends Fragment {
 
             @Override
             public void onStackEmpty() {
-                status.setText(R.string.stack_demo_empty);
                 resetProgress();
-                updateSwipeButtons();
+                updateStatus();
             }
         });
         stack.setSwipeCurrentViewListener(new SwipeStack.SwipeCurrentViewListener() {
             @Override
             public void onCurrentViewChanged(int position, View card) {
-                status.setText(getString(R.string.stack_demo_position, position + 1,
-                        cardCount));
-                updateSwipeButtons();
+                updateStatus();
             }
 
             @Override
@@ -189,6 +186,25 @@ public class StackFrg extends Fragment {
             View button = view.findViewById(id);
             button.setTooltipText(button.getContentDescription());
         }
+    }
+
+    @Override
+    public void onViewStateRestored(@Nullable Bundle savedInstanceState) {
+        super.onViewStateRestored(savedInstanceState);
+        // SwipeStack 已恢复位置；即使没有可见卡片，也能直接恢复正确的页面状态。
+        updateStatus();
+    }
+
+    private void updateStatus() {
+        int position = stack.getCurrentPosition();
+        boolean looping = loop && cardCount > 1;
+        boolean empty = cardCount == 0 || (!looping && position >= cardCount);
+        if (empty) {
+            status.setText(R.string.stack_demo_empty);
+        } else {
+            status.setText(getString(R.string.stack_demo_position, position + 1, cardCount));
+        }
+        updateSwipeButtons();
     }
 
     // Slider 使用 dp，控件接口使用 px；修改后立即重新布局叠影。

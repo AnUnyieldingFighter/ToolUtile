@@ -265,10 +265,10 @@ public class SwipeHelper implements View.OnTouchListener {
      * @param swipeProgress 当前滑动进度。
      */
     private void applySwipeAlpha(float swipeProgress) {
-        if (mOpacityEnd < 1f) {
-            float alpha = 1 - Math.min(Math.abs(swipeProgress * 2), 1);
-            mObservedView.setAlpha(alpha);
-        }
+        // 拖动半个容器宽度时达到配置的结束透明度，例如 0.4，不直接降为全透明。
+        float fraction = Math.min(Math.abs(swipeProgress * 2), 1);
+        float alpha = 1 - (1 - mOpacityEnd) * fraction;
+        mObservedView.setAlpha(alpha);
     }
 
     /**
@@ -437,10 +437,10 @@ public class SwipeHelper implements View.OnTouchListener {
     /**
      * 设置卡片滑动过程中的透明度结束值。
      *
-     * @param alpha 透明度结束值，1 表示不随滑动变透明。
+     * @param alpha 透明度结束值，限制在 0..1；1 表示不随滑动变透明，NaN 按 1 处理。
      */
     public void setOpacityEnd(float alpha) {
-        mOpacityEnd = alpha;
+        mOpacityEnd = Float.isNaN(alpha) ? 1f : Math.max(0f, Math.min(1f, alpha));
     }
 
     /**

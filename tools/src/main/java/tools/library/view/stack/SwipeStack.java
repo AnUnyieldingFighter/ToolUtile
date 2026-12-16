@@ -19,19 +19,18 @@ package tools.library.view.stack;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.database.DataSetObserver;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Adapter;
-import android.widget.FrameLayout;
 
 import com.lib.tools.R;
 
 import java.util.Random;
 
+/** 卡片堆容器：管理数据位置和卡片布局；手势及滑出动画由 SwipeHelper 处理。 */
 public class SwipeStack extends ViewGroup {
 
     public static final int SWIPE_DIRECTION_BOTH = 0;
@@ -74,7 +73,7 @@ public class SwipeStack extends ViewGroup {
     private float swipeOpacity;
     //缩放比例
     private float scaleFactor;
-    //true :硬件加速
+    // true 表示不为卡片强制开启硬件图层。
     private boolean scackDisableHw;
 
     // 叠影方向，默认向下堆叠，保持原有显示效果。
@@ -86,6 +85,7 @@ public class SwipeStack extends ViewGroup {
     // 是否允许通过手势滑动删除卡片，关闭后仍可通过代码删除。
     private boolean swipeGestureEnabled = DEFAULT_SWIPE_GESTURE_ENABLED;
     private boolean mIsFirstLayout = true;
+    // 下一张待加入的累计位置；减去当前子视图数量即为顶部卡片的位置。
     private int mCurrentViewIndex;
     private View mTopView;
     private SwipeHelper mSwipeHelper;
@@ -94,7 +94,10 @@ public class SwipeStack extends ViewGroup {
     private SwipeProgressListener mProgressListener;
     private SwipeCurrentViewListener mCurrentViewListener;
     private int mLastNotifiedCurrentPosition = -1;
+    // 保存数据更新前的数量，用于按旧循环规则计算当前卡片编号。
+    private int mAdapterCount;
 
+    //===================初始化与 XML 配置====================================
     public SwipeStack(Context context) {
         this(context, null);
     }
@@ -168,12 +171,20 @@ public class SwipeStack extends ViewGroup {
             @Override
             public void onChanged() {
                 super.onChanged();
-                invalidate();
-                requestLayout();
+                int position = Math.max(0, mCurrentViewIndex - getChildCount());
+                if (stackLoop && mAdapterCount > 1) {
+                    position %= mAdapterCount;
+                }
+                mAdapterCount = mAdapter == null ? 0 : mAdapter.getCount();
+                position = isStackLoopEnabled() ? position % mAdapterCount
+                        : Math.min(position, mAdapterCount);
+                // 重新绑定已有卡片，避免循环追加后画面、当前编号和点击回调不一致。
+                rebuildStack(position);
             }
         };
     }
 
+    //===================位置保存与恢复====================================
     @Override
     public Parcelable onSaveInstanceState() {
         Bundle bundle = new Bundle();
@@ -184,13 +195,32 @@ public class SwipeStack extends ViewGroup {
 
     @Override
     public void onRestoreInstanceState(Parcelable state) {
+        int position = 0;
         if (state instanceof Bundle) {
             Bundle bundle = (Bundle) state;
-            mCurrentViewIndex = bundle.getInt(KEY_CURRENT_INDEX);
+            position = Math.max(0, bundle.getInt(KEY_CURRENT_INDEX));
             state = bundle.getParcelable(KEY_SUPER_STATE);
         }
 
         super.onRestoreInstanceState(state);
+        rebuildStack(position);
+    }
+
+    // 清理旧视图与动画后重新填充；重置从 0 开始，数据更新时保留当前卡片编号。
+    private void rebuildStack(int position) {
+        mSwipeHelper.unregisterObservedView();
+        mTopView = null;
+        mIsFirstLayout = true;
+        mCurrentViewIndex = position;
+        mLastNotifiedCurrentPosition = -1;
+        removeAllViewsInLayout();
+        requestLayout();
+    }
+
+    //===================卡片测量与排列====================================
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec));
     }
 
     @Override
@@ -200,8 +230,7 @@ public class SwipeStack extends ViewGroup {
             return;
         }
         if (mAdapter == null || mAdapter.isEmpty()) {
-            mCurrentViewIndex = 0;
-            removeAllViewsInLayout();
+            // 设置 Adapter 和数据更新时已统一清理，不在布局中重复维护空状态。
             return;
         }
         for (int x = getChildCount(); x < stackSize && canAddNextView(); x++) {
@@ -212,49 +241,25 @@ public class SwipeStack extends ViewGroup {
     }
 
     private void addNextView() {
-        if (canAddNextView()) {
-            // 循环开启时使用取模后的下标，让滑走的数据重新排到卡片堆最后。
-            int adapterPosition = getAdapterPosition(mCurrentViewIndex);
-            View bottomView = mAdapter.getView(adapterPosition, null, this);
-            bottomView.setTag(R.id.tools_stack_new_view, true);
+        // onLayout 已检查是否有下一张；这里仅负责创建并加入视图。
+        int adapterPosition = getAdapterPosition(mCurrentViewIndex);
+        View bottomView = mAdapter.getView(adapterPosition, null, this);
+        bottomView.setTag(R.id.tools_stack_new_view, true);
 
-            if (!scackDisableHw) {
-                bottomView.setLayerType(LAYER_TYPE_HARDWARE, null);
-            }
-
-            if (stackRotation > 0) {
-                bottomView.setRotation(mRandom.nextInt(stackRotation) - (stackRotation / 2));
-            }
-
-            int width = getStackContentWidth();
-            int height = getStackContentHeight();
-
-            LayoutParams params = bottomView.getLayoutParams();
-            if (params == null) {
-                params = new LayoutParams(
-                        FrameLayout.LayoutParams.WRAP_CONTENT,
-                        FrameLayout.LayoutParams.WRAP_CONTENT);
-            }
-
-            int measureSpecWidth = MeasureSpec.AT_MOST;
-            int measureSpecHeight = MeasureSpec.AT_MOST;
-
-            if (params.width == LayoutParams.MATCH_PARENT) {
-                measureSpecWidth = MeasureSpec.EXACTLY;
-            }
-
-            if (params.height == LayoutParams.MATCH_PARENT) {
-                measureSpecHeight = MeasureSpec.EXACTLY;
-            }
-
-            // 先按 padding 后的内容区测量，最终高度会在 reorderItems 中按当前叠影数量重新校准。
-            bottomView.measure(
-                    MeasureSpec.makeMeasureSpec(width, measureSpecWidth),
-                    MeasureSpec.makeMeasureSpec(height, measureSpecHeight));
-            addViewInLayout(bottomView, 0, params, true);
-
-            mCurrentViewIndex++;
+        if (!scackDisableHw) {
+            bottomView.setLayerType(LAYER_TYPE_HARDWARE, null);
         }
+        if (stackRotation > 0) {
+            bottomView.setRotation(mRandom.nextInt(stackRotation) - (stackRotation / 2));
+        }
+
+        LayoutParams params = bottomView.getLayoutParams();
+        if (params == null) {
+            params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        }
+        // 所有卡片都在 reorderItems 中按最终层数统一测量。
+        addViewInLayout(bottomView, 0, params, true);
+        mCurrentViewIndex++;
     }
 
     /**
@@ -294,11 +299,11 @@ public class SwipeStack extends ViewGroup {
         return ((position % count) + count) % count;
     }
 
-    //Items排序
+    // 按底层到顶层排列卡片，最后一个子视图接收触摸事件。
     private void reorderItems() {
+        int topViewIndex = getChildCount() - 1;
         for (int x = 0; x < getChildCount(); x++) {
             View childView = getChildAt(x);
-            int topViewIndex = getChildCount() - 1;
 
             // 根据距离顶层卡片的层级差，重新计算叠影位置和缩小量。
             int distanceToTopView = topViewIndex - x;
@@ -312,9 +317,7 @@ public class SwipeStack extends ViewGroup {
                     newPositionX + childView.getMeasuredWidth(),
                     getPaddingTop() + childView.getMeasuredHeight());
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                childView.setTranslationZ(x);
-            }
+            childView.setTranslationZ(x);
 
             boolean isNewView = (boolean) childView.getTag(R.id.tools_stack_new_view);
             float scaleFactor = (float) Math.pow(this.scaleFactor, distanceToTopView);
@@ -326,28 +329,21 @@ public class SwipeStack extends ViewGroup {
                 mSwipeHelper.registerObservedView(mTopView, newPositionX, newPositionY);
             }
 
+            // 新卡片先放到目标位置，非首次布局时再淡入；已有卡片平滑移动到新层级。
+            if (mIsFirstLayout || isNewView) {
+                childView.setTag(R.id.tools_stack_new_view, false);
+                childView.setY(newPositionY);
+                childView.setScaleY(scaleFactor);
+                childView.setScaleX(scaleX);
+                childView.setAlpha(mIsFirstLayout ? 1 : 0);
+            }
             if (!mIsFirstLayout) {
-
-                if (isNewView) {
-                    childView.setTag(R.id.tools_stack_new_view, false);
-                    childView.setAlpha(0);
-                    childView.setY(newPositionY);
-                    childView.setScaleY(scaleFactor);
-                    childView.setScaleX(scaleX);
-                }
-
                 childView.animate()
                         .y(newPositionY)
                         .scaleX(scaleX)
                         .scaleY(scaleFactor)
                         .alpha(1)
                         .setDuration(swipeAnimDuration);
-
-            } else {
-                childView.setTag(R.id.tools_stack_new_view, false);
-                childView.setY(newPositionY);
-                childView.setScaleY(scaleFactor);
-                childView.setScaleX(scaleX);
             }
         }
         notifyCurrentViewChanged();
@@ -446,22 +442,16 @@ public class SwipeStack extends ViewGroup {
         return targetWidth / childView.getMeasuredWidth();
     }
 
+    //===================滑动事件与回调====================================
     private void removeTopView() {
-        if (mTopView != null) {
-            removeView(mTopView);
-            mTopView = null;
+        if (mTopView == null) {
+            return;
         }
-
-        if (getChildCount() == 0 && !isStackLoopEnabled()) {
-            if (mListener != null) mListener.onStackEmpty();
+        removeView(mTopView);
+        mTopView = null;
+        if (getChildCount() == 0 && !isStackLoopEnabled() && mListener != null) {
+            mListener.onStackEmpty();
         }
-    }
-
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int width = MeasureSpec.getSize(widthMeasureSpec);
-        int height = MeasureSpec.getSize(heightMeasureSpec);
-        setMeasuredDimension(width, height);
     }
 
     public void onSwipeStart() {
@@ -498,6 +488,7 @@ public class SwipeStack extends ViewGroup {
         }
     }
 
+    //===================对外查询与设置====================================
     /**
      * 返回当前适配器位置。
      *
@@ -539,13 +530,14 @@ public class SwipeStack extends ViewGroup {
     /**
      * 设置 SwipeStack 的数据适配器。
      *
-     * @param adapter 负责维护数据源并为每一条数据创建对应视图的适配器。
+     * @param adapter 负责维护数据源并创建视图；null 表示解除数据观察并清空卡片堆。
      * @see #getAdapter()
      */
     public void setAdapter(Adapter adapter) {
         if (mAdapter != null) mAdapter.unregisterDataSetObserver(mDataObserver);
         mAdapter = adapter;
-        mAdapter.registerDataSetObserver(mDataObserver);
+        mAdapterCount = adapter == null ? 0 : adapter.getCount();
+        if (mAdapter != null) mAdapter.registerDataSetObserver(mDataObserver);
         resetStack();
     }
 
@@ -667,6 +659,7 @@ public class SwipeStack extends ViewGroup {
 
     /**
      * 注册顶部卡片被向左/向右滑出，或卡片堆为空时触发的回调。
+     * 空状态回调仅表示最后一张卡片滑出；首次进入或恢复页面时，由页面自行查询状态。
      *
      * @param listener 要执行的回调。
      */
@@ -724,14 +717,7 @@ public class SwipeStack extends ViewGroup {
      * 重置当前适配器位置，并重新填充卡片堆。
      */
     public void resetStack() {
-        // 先停止旧卡片的滑出回调，避免重置后旧动画继续移除新卡片。
-        mSwipeHelper.unregisterObservedView();
-        mTopView = null;
-        mIsFirstLayout = true;
-        mCurrentViewIndex = 0;
-        mLastNotifiedCurrentPosition = -1;
-        removeAllViewsInLayout();
-        requestLayout();
+        rebuildStack(0);
     }
 
     /**
@@ -752,6 +738,7 @@ public class SwipeStack extends ViewGroup {
         mCurrentViewListener.onCurrentViewChanged(currentPosition, mTopView);
     }
 
+    //===================对外监听接口====================================
     /**
      * 顶部卡片被向左/向右滑出，或卡片堆为空时触发的回调接口。
      */
@@ -771,7 +758,7 @@ public class SwipeStack extends ViewGroup {
         void onViewSwipedToRight(int position);
 
         /**
-         * 当最后一张卡片被滑出后调用。
+         * 最后一张卡片滑出后调用；首次进入、数据更新或状态恢复不触发此事件。
          */
         void onStackEmpty();
     }
