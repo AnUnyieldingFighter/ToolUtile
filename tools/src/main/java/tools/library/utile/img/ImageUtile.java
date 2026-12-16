@@ -1,5 +1,6 @@
 package tools.library.utile.img;
 
+import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
@@ -17,11 +18,15 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.Shader.TileMode;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Locale;
 
@@ -29,7 +34,7 @@ import java.util.Locale;
 /**
  * 本地图片处理工具：文件解码、缩放、旋转、圆角、倒影和编码。
  * <p>尺寸单位均为像素（px），不是 dp；路径参数是本地文件路径，不是网络地址或 content URI。
- * 文件解码不会自动读取 EXIF 方向；需要时自行读取方向并调用 rotateBitmap。
+ * 文件解码不会自动读取 EXIF 方向；需要时调用 getBitDegreeRedress，支持原文件路径或 content Uri。
  * 大图解码、转换和压缩应在后台线程执行。</p>
  * <p>本类不会回收传入的 Bitmap。返回的 Bitmap 由调用方管理，仍被界面或其他对象使用时不可回收。
  * 缩放或旋转没有实际变化时可能返回原实例，不能假定返回值一定是副本。</p>
@@ -303,6 +308,220 @@ public class ImageUtile {
         Bitmap dstbmp = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), matrix, true);
 
         return dstbmp;
+    }
+
+    /**
+     * 从原图片的 content Uri 读取 EXIF，纠正传入 Bitmap 的旋转和镜像；不修改原图、不回收 Bitmap。
+     * Bitmap 必须来自该 Uri，且仍保持原始像素方向；可以已采样或缩小，不能已自动纠正方向。
+     * 通过 ContentResolver 打开原图流并自动关闭，不需要将 Uri 转换为文件路径。
+     * 两个开关及方向变换规则与文件路径重载一致，应在后台线程调用。
+     * <pre>{@code
+     * // uri 为系统图片选择器返回的原图片 Uri，bitmap 为尚未校正方向的解码结果。
+     * Bitmap corrected = ImageUtile.getBitDegreeRedress(context, uri, bitmap, true, true);
+     * }</pre>
+     *
+     * @param context 用于访问 ContentResolver 的上下文，两个开关任一开启时不能为 null
+     * @param uri 原图片的 content Uri，调用方须持有读取权限；不接收网络地址
+     * @param bitmap 要纠正的有效位图，不会重新解码；null 或已回收时返回 null
+     * @param isDegree true 表示执行 EXIF 要求的角度纠正，false 表示不旋转
+     * @param isJX true 表示执行 EXIF 要求的镜像纠正，false 表示不翻转
+     * @return 纠正后的位图；无需变换时返回原实例；参数无效、无法打开流、没有有效方向标签或
+     *         读取/变换失败时返回 null；两个开关都关闭时直接返回有效原图，不访问 Uri
+     */
+    public static Bitmap getBitDegreeRedress(Context context, Uri uri, Bitmap bitmap,
+                                             boolean isDegree, boolean isJX) {
+        if (bitmap == null || bitmap.isRecycled()) {
+            return null;
+        }
+        if (!isDegree && !isJX) {
+            return bitmap;
+        }
+        if (context == null || uri == null || !"content".equals(uri.getScheme())) {
+            return null;
+        }
+        try {
+            int orientation;
+            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+                if (input == null) {
+                    return null;
+                }
+                ExifInterface exif = new ExifInterface(input);
+                orientation = exif.getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED);
+            }
+            return applyExifOrientation(bitmap, orientation, isDegree, isJX);
+        } catch (IOException | RuntimeException e) {
+            Log.e("ImageUtile", "从 Uri 读取 EXIF 并纠正图片方向失败", e);
+            return null;
+        }
+    }
+
+    /**
+     * 根据原图片的 EXIF 方向纠正传入 Bitmap，分别控制旋转和镜像；不修改文件、不回收原 Bitmap。
+     * 传入的 Bitmap 必须仍保持文件中像素的方向，可以已采样或缩小，但不能已自动纠正方向。
+     * 两个开关都开启时处理 EXIF 全部八种方向；只开启一个时仅执行对应部分。
+     * 水平/垂直镜像按标签对应轴翻转；对角线镜像拆为先旋转（TRANSPOSE 为 90°、TRANSVERSE 为 270°），
+     * 再水平翻转，两个开关分别控制这两步。应在后台线程调用。
+     * <pre>{@code
+     * String path = "/data/user/0/com.app.tes/cache/photo.jpg";
+     * Bitmap source = ImageUtile.decodeBitmap(path);
+     * Bitmap corrected = ImageUtile.getBitDegreeRedress(path, source, true, true);
+     * // corrected 可能就是 source；由调用方管理两者的回收，仍在显示时不要回收。
+     * }</pre>
+     *
+     * @param path 原图片的本地完整路径，用于读取 EXIF，不是网络地址或 content Uri
+     * @param bitmap 要纠正的有效位图，不会重新从 path 解码；null 或已回收时返回 null
+     * @param isDegree true 表示执行 EXIF 要求的角度纠正，false 表示不旋转
+     * @param isJX true 表示执行 EXIF 要求的镜像纠正，false 表示不翻转
+     * @return 纠正后的位图；两个开关都关闭或无需执行变换时返回传入实例；路径无效、读取/变换失败、
+     *         缺少有效方向标签或方向未知时返回 null；两个开关都关闭时不读取路径或 EXIF
+     */
+    public static Bitmap getBitDegreeRedress(String path, Bitmap bitmap, boolean isDegree, boolean isJX) {
+        if (bitmap == null || bitmap.isRecycled()) {
+            return null;
+        }
+        if (!isDegree && !isJX) {
+            return bitmap;
+        }
+        if (path == null || path.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            File file = new File(path);
+            if (!file.isFile() || file.length() <= 0) {
+                return null;
+            }
+            ExifInterface exif = new ExifInterface(path);
+            int orientation = exif.getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED);
+            return applyExifOrientation(bitmap, orientation, isDegree, isJX);
+        } catch (IOException | RuntimeException e) {
+            Log.e("ImageUtile", "按 EXIF 纠正图片方向失败", e);
+            return null;
+        }
+    }
+
+    private static Bitmap applyExifOrientation(Bitmap bitmap, int orientation,
+                                                boolean isDegree, boolean isJX) {
+        //=================== 角度纠正 ===================
+        int degree = 0;
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_NORMAL:
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                // 正常方向及单纯水平/垂直镜像无需旋转。
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_180: // 顺时针旋转 180°。
+                degree = 180;
+                break;
+            case ExifInterface.ORIENTATION_TRANSPOSE:
+            case ExifInterface.ORIENTATION_ROTATE_90:
+                // TRANSPOSE 的镜像部分在下方单独判断。
+                degree = 90;
+                break;
+            case ExifInterface.ORIENTATION_TRANSVERSE:
+            case ExifInterface.ORIENTATION_ROTATE_270:
+                // TRANSVERSE 的镜像部分在下方单独判断。
+                degree = 270;
+                break;
+            default:
+                // 未定义、缺少标签或无效方向，不猜测纠正方式。
+                return null;
+        }
+        Matrix matrix = new Matrix();
+        if (isDegree && degree != 0) {
+            matrix.postRotate(degree);
+        }
+
+        //=================== 镜像纠正 ===================
+        boolean flipHorizontal = false;
+        boolean flipVertical = false;
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+            case ExifInterface.ORIENTATION_TRANSPOSE:
+            case ExifInterface.ORIENTATION_TRANSVERSE:
+                // 水平镜像；对角线镜像按先旋转、再水平翻转的方式组合。
+                flipHorizontal = true;
+                break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                flipVertical = true;
+                break;
+            default:
+                // 其他已验证的有效方向无需镜像纠正。
+                break;
+        }
+        if (isJX && (flipHorizontal || flipVertical)) {
+            // postScale 在旋转之后执行，保证对角线镜像的变换顺序正确。
+            matrix.postScale(flipHorizontal ? -1f : 1f, flipVertical ? -1f : 1f);
+        }
+        if (matrix.isIdentity()) {
+            return bitmap;
+        }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+    }
+
+    /**
+     * 读取图片 EXIF 中记录的顺时针纠正角度，只读取信息，不修改文件、不自动旋转图片。
+     * 镜像方向不能只用旋转角度表示，因此返回 -1，不将其当作正常方向。
+     * <pre>{@code
+     * int degree = ImageUtile.readPictureDegree("/data/user/0/com.app.tes/cache/photo.jpg");
+     * if (degree > 0) {
+     *     Bitmap rotated = ImageUtile.rotateBitmap(bitmap, degree);
+     * }
+     * // 0 表示方向正常；-1 表示无法取得纯旋转角度，不要把 -1 传给 rotateBitmap。
+     * }</pre>
+     *
+     * @param path 本地图片完整路径，不是网络地址或 content Uri；应在后台线程读取
+     * @return 正常方向返回 0，纯旋转方向返回 90、180 或 270；路径无效、文件不存在或为空、
+     * 读取失败、无读取权限、没有有效方向标签、方向未知或涉及镜像时均返回 -1
+     */
+    public static int readPictureDegree(String path) {
+        if (path == null || path.trim().isEmpty()) {
+            return -1;
+        }
+        try {
+            File file = new File(path);
+            if (!file.isFile() || file.length() <= 0) {
+                return -1;
+            }
+
+            return readPictureDegree(new ExifInterface(path));
+        } catch (IOException | RuntimeException e) {
+            Log.d("ImageUtile", "读取图片 EXIF 方向失败", e);
+            return -1;
+        }
+    }
+
+    /**
+     * 从已读取的 EXIF 对象获取纯旋转纠正角度，避免调用方重复打开文件。
+     *
+     * @param exifInterface 已读取的 EXIF 对象；null 时返回 -1
+     * @return 正常方向返回 0，纯旋转返回 90、180、270；镜像、缺少有效方向标签或读取异常时返回 -1
+     */
+    public static int readPictureDegree(ExifInterface exifInterface) {
+        if (exifInterface == null) {
+            return -1;
+        }
+        try {
+            int orientation = exifInterface.getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED);
+            switch (orientation) {
+                case ExifInterface.ORIENTATION_NORMAL:
+                    return 0;
+                case ExifInterface.ORIENTATION_ROTATE_90:
+                    return 90;
+                case ExifInterface.ORIENTATION_ROTATE_180:
+                    return 180;
+                case ExifInterface.ORIENTATION_ROTATE_270:
+                    return 270;
+                default:
+                    // 镜像、缺少方向标签、未定义或无效方向，不能给出可靠的纯旋转角度。
+                    return -1;
+            }
+        } catch (RuntimeException e) {
+            Log.d("ImageUtile", "读取图片 EXIF 方向失败", e);
+            return -1;
+        }
     }
 
     /**

@@ -60,8 +60,17 @@ Android 自定义 View 和工具包。`tools` 为功能库，Java 包名前缀�
 16. 查询 Bitmap 像素配置名称：`getBitmapConfigName()`。
 17. 复制为可修改的 ARGB_8888 软件位图：`copyBitmapAsArgb8888()`。
 18. 按指定像素配置复制 Bitmap：`copyBitmapWithConfig()`。
+19. 从原图片的本地路径或 `content Uri` 读取 EXIF，按开关纠正 Bitmap 的旋转与镜像：`getBitDegreeRedress()`。
 
 尺寸单位为 px，路径接口接收本地文件路径。当前采样计算只返回 `1、2、4、8、16`；`decodeSampledBitmap(path, size)` 的 `size` 单位为 MiB，仅估算采样，不保证再次保存后小于目标大小。圆角参数为半径占短边的百分比，范围为 0 到 50。大图解码、转换和编码应在后台线程执行。
+
+Uri 方向校正示例，需在后台线程执行；`bitmap` 必须来自该 Uri 且尚未自动纠正方向，调用方需持有 Uri 读取权限：
+
+```java
+Bitmap corrected = ImageUtile.getBitDegreeRedress(context, uri, bitmap, true, true);
+```
+
+两个布尔值分别控制旋转和镜像。无需变换时返回原 Bitmap，无法读取或缺少有效 EXIF 方向时返回 `null`，不修改原图、不回收传入位图。
 
 ## 五：ImageBlurred 图片模糊
 
