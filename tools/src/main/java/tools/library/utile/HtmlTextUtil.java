@@ -95,5 +95,4 @@ public class HtmlTextUtil {
         return newUrl + fragment;
     }
 
-
 }
