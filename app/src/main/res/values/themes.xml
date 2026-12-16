@@ -19,7 +19,4 @@
         <item name="windowNoTitle">true</item>
     </style>
 
-    <style name="Theme.ToolUtile.AppBarOverlay" parent="ThemeOverlay.AppCompat.Dark.ActionBar" />
-
-    <style name="Theme.ToolUtile.PopupOverlay" parent="ThemeOverlay.AppCompat.Light" />
 </resources>

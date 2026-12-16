@@ -42,10 +42,7 @@ dependencies {
     implementation libs.material
     implementation libs.recyclerview
     implementation libs.constraintlayout
-    implementation libs.lifecycle.livedata.ktx
-    implementation libs.lifecycle.viewmodel.ktx
-    implementation libs.navigation.fragment
-    implementation libs.navigation.ui
+    implementation libs.viewpager2
     //
     implementation project(':tools')
  }

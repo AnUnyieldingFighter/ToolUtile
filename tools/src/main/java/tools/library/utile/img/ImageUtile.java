@@ -1,0 +1,531 @@
+package tools.library.utile.img;
+
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Bitmap.Config;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.PorterDuff.Mode;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Shader.TileMode;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+
+import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.util.Locale;
+
+
+/**
+ * 本地图片处理工具：文件解码、缩放、旋转、圆角、倒影和编码。
+ * <p>尺寸单位均为像素（px），不是 dp；路径参数是本地文件路径，不是网络地址或 content URI。
+ * 文件解码不会自动读取 EXIF 方向；需要时自行读取方向并调用 rotateBitmap。
+ * 大图解码、转换和压缩应在后台线程执行。</p>
+ * <p>本类不会回收传入的 Bitmap。返回的 Bitmap 由调用方管理，仍被界面或其他对象使用时不可回收。
+ * 缩放或旋转没有实际变化时可能返回原实例，不能假定返回值一定是副本。</p>
+ * <p>常用入口：decodeBitmap 读取图片，decodeSampledBitmap 采样读取，scaleBitmap 缩放，
+ * bitmapToPngBytes 获取 PNG 数据，formatBitmapMemorySize 查看像素内存大小，
+ * getBitmapConfigName 查看像素配置，copyBitmapWithConfig 复制并转换配置。</p>
+ *
+ * @author PanYingYun
+ */
+public class ImageUtile {
+    /**
+     * 使用默认解码配置读取本地图片，不做采样缩小。
+     * <pre>{@code
+     * Bitmap bitmap = ImageUtile.decodeBitmap("/data/user/0/com.app.tes/cache/photo.jpg");
+     * if (bitmap != null) {
+     *     imageView.setImageBitmap(bitmap);
+     * }
+     * }</pre>
+     *
+     * @param filePath 本地图片完整路径；为空时返回 null，例如 /data/user/0/com.app.tes/cache/photo.jpg
+     * @return 解码后的位图；文件不存在、无法解码或捕获到内存不足时返回 null
+     */
+    public static Bitmap decodeBitmap(String filePath) {
+        return decodeBitmap(filePath, null);
+    }
+
+    /**
+     * 按指定配置读取本地图片，方法内部负责关闭文件输入流。
+     * <pre>{@code
+     * BitmapFactory.Options options = new BitmapFactory.Options();
+     * options.inSampleSize = 2; // 宽高各约为原图的一半，像素数约为四分之一
+     * Bitmap bitmap = ImageUtile.decodeBitmap("/data/user/0/com.app.tes/cache/photo.jpg", options);
+     * }</pre>
+     *
+     * @param filePath 本地图片完整路径；为空时返回 null
+     * @param opts     解码配置，null 表示默认配置；inJustDecodeBounds=true 时仅填充 outWidth、outHeight 等信息
+     * @return 解码后的位图；仅查询尺寸、文件读写失败、解码配置无效或捕获到内存不足时返回 null
+     */
+    public static Bitmap decodeBitmap(String filePath, BitmapFactory.Options opts) {
+        if (filePath == null || filePath.trim().isEmpty()) {
+            // 文件路径为空，无法读取图片。
+            return null;
+        }
+        try (FileInputStream inputStream = new FileInputStream(filePath)) {
+            return BitmapFactory.decodeStream(inputStream, null, opts);
+        } catch (IOException | IllegalArgumentException | SecurityException exception) {
+            // 文件无法读取、解码配置无效或没有访问权限。
+            return null;
+        } catch (OutOfMemoryError error) {
+            // 内存不足，无法完成解码。
+            return null;
+        }
+    }
+
+
+    /**
+     * 分别按目标宽、高缩放图片；目标宽高比与原图不同时，图片会被拉伸。
+     * 例如 scaleBitmap(bitmap, 200, 100) 将图片缩放到约 200px × 100px。
+     *
+     * @param bitmap 原始位图；为空或已经回收时返回 null
+     * @param w      目标宽度，单位 px；不大于 0 时返回 null
+     * @param h      目标高度，单位 px；不大于 0 时返回 null
+     * @return 指定宽高的位图；参数无效时返回 null，无需缩放时可能返回原实例
+     */
+    public static Bitmap scaleBitmap(Bitmap bitmap, int w, int h) {
+        if (bitmap == null || bitmap.isRecycled() || w <= 0 || h <= 0) {
+            // 原图为空、已经回收或目标宽高无效，无法缩放。
+            return null;
+        }
+        return Bitmap.createScaledBitmap(bitmap, w, h, true);
+    }
+
+    /**
+     * 按目标宽度等比缩放图片，高度自动保持原图比例。
+     * 例如原图 400px × 200px，scaleBitmapToWidth(bitmap, 100) 得到约 100px × 50px。
+     *
+     * @param bitmap   原始位图；为空或已经回收时返回 null
+     * @param newWidth 目标宽度，单位 px；不大于 0 时返回 null
+     * @return 等比缩放后的位图，高度四舍五入且至少为 1px；参数无效或高度超过 int 范围时返回 null。
+     * 无需缩放时可能返回原实例
+     */
+    public static Bitmap scaleBitmapToWidth(Bitmap bitmap, int newWidth) {
+        if (bitmap == null || bitmap.isRecycled() || newWidth <= 0) {
+            // 原图为空、已经回收或目标宽度无效，无法等比缩放。
+            return null;
+        }
+        long newHeight = Math.max(1L, Math.round(bitmap.getHeight() * (double) newWidth / bitmap.getWidth()));
+        if (newHeight > Integer.MAX_VALUE) {
+            // 等比计算后的高度超出位图尺寸范围。
+            return null;
+        }
+        return scaleBitmap(bitmap, newWidth, (int) newHeight);
+    }
+
+    /**
+     * 将 Drawable 转为 Bitmap，再按目标宽度等比缩放，最后包装为 BitmapDrawable。
+     * 例如 scaleDrawableToWidth(context.getResources(), drawable, 120)，位图目标宽度为 120px。
+     *
+     * @param res      当前应用的 Resources，例如 context.getResources()，用于 BitmapDrawable 的密度处理
+     * @param drawable 原始 Drawable，null 时返回 null；无固有尺寸时按 drawableToBitmap 的规则取尺寸
+     * @param newWidth 目标位图宽度，单位 px；不大于 0 时返回 null
+     * @return 包含缩放位图的 Drawable，其显示尺寸还受资源密度及显示边界影响；转换或缩放失败时返回 null
+     */
+    public static Drawable scaleDrawableToWidth(Resources res, Drawable drawable, int newWidth) {
+        if (drawable == null || newWidth <= 0) {
+            // 原始 Drawable 为空或目标宽度无效，无法缩放。
+            return null;
+        }
+        Bitmap bitmap = drawableToBitmap(drawable);
+        if (bitmap == null) {
+            // Drawable 转换失败，不能继续缩放。
+            return null;
+        }
+        Bitmap scaledBitmap = scaleBitmapToWidth(bitmap, newWidth);
+        if (scaledBitmap != bitmap) {
+            // 只回收内部创建且不再使用的中间位图。
+            bitmap.recycle();
+        }
+        return scaledBitmap == null ? null : new BitmapDrawable(res, scaledBitmap);
+    }
+
+    /**
+     * 在原图下方添加白色间隔和逐渐透明的垂直倒影。
+     * 当前实现翻转原图下半部分，仅显示其中约原图高度四分之一的区域。
+     * 例如原位图为 200px × 100px，输出位图为 200px × 126px（含 1px 间隔）。
+     * 转换后的位图只有 1px 高时，直接返回原图的转换结果，不添加倒影和间隔。
+     *
+     * @param res              当前应用的 Resources，例如 context.getResources()，用于包装输出位图
+     * @param originalDrawable 原始 Drawable；为空或转换失败时返回 null
+     * @return 包含原图及倒影的 BitmapDrawable；不回收传入 Drawable 所持有的位图，转换失败时返回 null
+     */
+    public static Drawable createReflectedDrawable(Resources res, Drawable originalDrawable) {
+        Bitmap originalBitmap = drawableToBitmap(originalDrawable);
+        if (originalBitmap == null) {
+            // 原始 Drawable 为空或转换失败，无法创建倒影。
+            return null;
+        }
+        final int reflectionGap = 1;
+        int width = originalBitmap.getWidth();
+        int height = originalBitmap.getHeight();
+        if (height < 2) {
+            return new BitmapDrawable(res, originalBitmap);
+        }
+
+        Matrix matrix = new Matrix();
+        matrix.preScale(1, -1);
+
+        Bitmap reflectionImage = Bitmap.createBitmap(originalBitmap, 0, height / 2, width, height / 2, matrix, false);
+
+        Bitmap bitmapWithReflection = Bitmap.createBitmap(width, (height + height / 4 + reflectionGap), Config.ARGB_8888);
+
+        Canvas canvas = new Canvas(bitmapWithReflection);
+
+        canvas.drawBitmap(originalBitmap, 0, 0, null);
+
+        Paint deafaultPaint = new Paint();
+        deafaultPaint.setColor(Color.WHITE);
+        canvas.drawRect(0, height, width, height + reflectionGap, deafaultPaint);
+
+        canvas.drawBitmap(reflectionImage, 0, height + reflectionGap, null);
+
+        Paint paint = new Paint();
+        LinearGradient shader = new LinearGradient(0, originalBitmap.getHeight(), 0, bitmapWithReflection.getHeight() + reflectionGap, 0x30ffffff, 0x00ffffff, TileMode.CLAMP);
+
+        paint.setShader(shader);
+
+        paint.setXfermode(new PorterDuffXfermode(Mode.DST_IN));
+
+        canvas.drawRect(0, height, width, bitmapWithReflection.getHeight() + reflectionGap, paint);
+        reflectionImage.recycle();
+        originalBitmap.recycle();
+        return new BitmapDrawable(res, bitmapWithReflection);
+    }
+
+    /**
+     * Drawable 转为 Bitmap，优先使用固有尺寸，其次使用当前边界尺寸，仍无尺寸时使用 1px。
+     * 绘制完成后恢复 Drawable 原来的边界，不影响它在其他位置的显示。
+     * 对于没有固有尺寸的 Drawable，可先通过 setBounds(0, 0, 200, 100) 指定绘制尺寸。
+     * 只转换当前显示状态，不保留动画帧或状态切换能力。
+     * BitmapDrawable 及 InsetDrawable、LayerDrawable 等容器使用矩形目标区域绘制硬件位图时，
+     * 由内部 Canvas 临时转换像素，保留原 Drawable 的密度、重力、tint 和容器布局。
+     * 使用硬件位图平铺着色器等软件 Canvas 不支持的绘制方式时，返回 null。
+     *
+     * @param drawable 要转换的 Drawable；为空时返回 null
+     * @return 新创建的 ARGB_8888 位图；位图无效、绘制失败或硬件像素转换失败时返回 null
+     */
+    public static Bitmap drawableToBitmap(Drawable drawable) {
+        if (drawable == null) {
+            // 没有可绘制的 Drawable。
+            return null;
+        }
+        Rect originalBounds = new Rect(drawable.getBounds());
+        int width = drawable.getIntrinsicWidth();
+        int height = drawable.getIntrinsicHeight();
+        if (width <= 0) {
+            width = Math.max(1, originalBounds.width());
+        }
+        if (height <= 0) {
+            height = Math.max(1, originalBounds.height());
+        }
+        if (drawable instanceof BitmapDrawable) {
+            BitmapDrawable bitmapDrawable = (BitmapDrawable) drawable;
+            Bitmap sourceBitmap = bitmapDrawable.getBitmap();
+            if (sourceBitmap == null || sourceBitmap.isRecycled()) {
+                // Drawable 中的位图为空或已经回收，无法绘制。
+                return null;
+            }
+        }
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Config.ARGB_8888);
+        try {
+            SoftwareBitmapCanvas canvas = new SoftwareBitmapCanvas(bitmap);
+            drawable.setBounds(0, 0, width, height);
+            drawable.draw(canvas);
+            if (canvas.conversionFailed) {
+                // 部分硬件像素转换失败，不返回只绘制了一部分的图片。
+                bitmap.recycle();
+                return null;
+            }
+            return bitmap;
+        } catch (RuntimeException exception) {
+            // 包含已回收位图、不支持的软件着色器等内容，无法完成绘制。
+            bitmap.recycle();
+            return null;
+        } finally {
+            drawable.setBounds(originalBounds);
+        }
+    }
+
+
+    /**
+     * 按指定角度旋转位图，输出边界扩展到能容纳旋转后的内容。
+     * 例如 rotateBitmap(bitmap, 90) 顺时针旋转 90 度，宽高互换。
+     *
+     * @param bm                原始位图；为空或已经回收时返回 null
+     * @param orientationDegree 旋转角度，单位为度；正数顺时针，负数逆时针；不是 EXIF 方向编号
+     * @return 旋转后的位图；原图无效时返回 null，没有实际旋转时可能返回原实例
+     */
+    public static Bitmap rotateBitmap(Bitmap bm, final int orientationDegree) {
+        if (bm == null || bm.isRecycled()) {
+            // 原图为空或已经回收，无法旋转。
+            return null;
+        }
+        // 定义矩阵对象
+        Matrix matrix = new Matrix();
+        // 参数为正则向右旋转
+        matrix.postRotate(orientationDegree);
+        // 使用原图完整区域作为旋转输入，由矩阵决定输出尺寸。
+        Bitmap dstbmp = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), matrix, true);
+
+        return dstbmp;
+    }
+
+    /**
+     * 将 Bitmap 编码为 PNG 字节数组，可直接写入 .png 文件或继续进行 Base64 编码。
+     * PNG 无损且保留透明通道，compress 的质量参数 100 对 PNG 不起质量调节作用。
+     * 返回的是编码后的文件数据，不是原始像素数组。
+     *
+     * @param bm 要编码的位图；为空或已经回收时返回 null
+     * @return 编码成功后的 PNG 数据；编码失败或没有生成数据时返回 null
+     */
+    public static byte[] bitmapToPngBytes(Bitmap bm) {
+        if (bm == null || bm.isRecycled()) {
+            // 位图为空或已经回收，无法进行 PNG 编码。
+            return null;
+        }
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        if (!bm.compress(Bitmap.CompressFormat.PNG, 100, baos) || baos.size() == 0) {
+            // PNG 编码失败，或没有生成有效数据。
+            return null;
+        }
+        return baos.toByteArray();
+    }
+
+    /**
+     * 根据原图尺寸和目标尺寸计算解码采样值，本方法自身不读取或修改图片。
+     * 使用 1、2、4、8 等采样值，仅在采样后的宽和高都不小于目标时继续增大采样值。
+     * 例如原图 500px × 800px、目标 480px × 800px，返回 1；
+     * 原图 4000px × 3000px、目标 1000px × 1000px，返回 2，解码尺寸约为 2000px × 1500px。
+     * 此算法优先保留足够像素，不保证输出落在目标宽高以内；需要精确尺寸时解码后再缩放。
+     *
+     * @param options   已通过 inJustDecodeBounds=true 解码填充的配置；为空或原图尺寸无效时返回 1
+     * @param reqWidth  期望宽度，单位 px；不大于 0 时返回 1
+     * @param reqHeight 期望高度，单位 px；不大于 0 时返回 1
+     * @return 解码时赋给 options.inSampleSize 的采样值；无需采样或参数无效时为 1
+     */
+    public static int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
+        if (options == null || reqWidth <= 0 || reqHeight <= 0) {
+            // 解码配置为空或目标宽高无效，使用默认采样值，不缩小图片。
+            return 1;
+        }
+        int height = options.outHeight;
+        int width = options.outWidth;
+        int inSampleSize = 1;
+        if (width <= 0 || height <= 0) {
+            return inSampleSize;
+        }
+        // 先除以当前采样值再除以 2，避免计算下一档采样值时整数溢出。
+        while (width / inSampleSize / 2 >= reqWidth
+                && height / inSampleSize / 2 >= reqHeight) {
+            inSampleSize *= 2;
+        }
+        return inSampleSize;
+    }
+
+    /**
+     * 先读取本地图片尺寸，再以 480px × 800px 为参考计算采样值并重新解码。
+     * 减少解码后的像素数和内存占用，不改写源文件，也不保证输出恰好为 480px × 800px。
+     * 例如 decodeSampledBitmap("/data/user/0/com.app.tes/cache/photo.jpg")。
+     *
+     * @param filePath 本地图片完整路径，不是网络地址或 content URI；为空时返回 null
+     * @return 采样解码后的位图；文件无法解码或捕获到内存不足时返回 null
+     */
+    public static Bitmap decodeSampledBitmap(String filePath) {
+        final BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        decodeBitmap(filePath, options);
+        if (options.outWidth <= 0 || options.outHeight <= 0) {
+            // 文件无法读取或图片尺寸无效，不能继续解码。
+            return null;
+        }
+        options.inSampleSize = calculateInSampleSize(options, 480, 800);
+        options.inJustDecodeBounds = false;
+        return decodeBitmap(filePath, options);
+    }
+
+    /**
+     * 将图片编码为不超过 2MiB（2 * 1024 * 1024 字节）的 JPEG，再解码为 Bitmap。
+     * 保持宽高，通过降低 JPEG 质量减小编码体积；JPEG 不保留透明通道。
+     * 返回的 Bitmap 是像素数据，其内存占用以及重新保存后的文件大小不受 2MiB 限制。
+     * 例如 compressBitmapByJpegQuality(bitmap)，内部按 100、90、80 直到 0 的顺序尝试 JPEG 质量。
+     *
+     * @param image 待压缩的位图；为空或已经回收时返回 null；不会回收传入的位图
+     * @return JPEG 数据解码后的位图；编码或解码失败、最低质量仍超过 2MiB 时返回 null。
+     * 仅降低质量仍无法满足体积要求时，需要调用方缩小图片尺寸后重试
+     */
+    public static Bitmap compressBitmapByJpegQuality(Bitmap image) {
+        if (image == null || image.isRecycled()) {
+            // 位图为空或已经回收，无法进行 JPEG 编码。
+            return null;
+        }
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        int imgMaxSize = 2 * 1024 * 1024;
+        // JPEG 质量限定在 0..100，最多编码 11 次；质量 100 仍是有损 JPEG 编码。
+        for (int quality = 100; quality >= 0; quality -= 10) {
+            baos.reset();
+            if (!image.compress(Bitmap.CompressFormat.JPEG, quality, baos)) {
+                // JPEG 编码失败，无法继续压缩。
+                return null;
+            }
+            if (baos.size() <= imgMaxSize) {
+                byte[] jpegBytes = baos.toByteArray();
+                // JPEG 解码失败时由 decodeByteArray 返回 null。
+                return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.length);
+            }
+        }
+        // 最低质量仍超过 2MiB，需要缩小图片尺寸后重试。
+        return null;
+    }
+
+
+    /**
+     * 创建相同宽高的圆角图片，圆角外的像素透明，不修改原图。
+     * 例如 createRoundedBitmap(bitmap, 10f)，圆角半径为图片短边的 10%；保存时使用 PNG 保留透明区域。
+     * HARDWARE 位图先转为软件副本再绘制，原图不会被修改或回收。
+     *
+     * @param bit 原始位图；为空或已经回收时返回 null
+     * @param pr  圆角半径占图片短边的百分比，范围 0..50；例如短边 200px、pr=10，半径为 20px；
+     *            超出范围或不是有限数值时返回 null
+     * @return 新的 ARGB_8888 圆角位图；pr=0 时不裁剪圆角，参数无效或软件副本创建失败时返回 null
+     */
+    public static Bitmap createRoundedBitmap(Bitmap bit, float pr) {
+        if (Float.isNaN(pr) || pr < 0 || pr > 50 || bit == null || bit.isRecycled()) {
+            // 圆角比例无效，或位图为空、已经回收，无法生成圆角图片。
+            return null;
+        }
+        Bitmap sourceBitmap = bit;
+        if (bit.getConfig() == Config.HARDWARE) {
+            sourceBitmap = copyBitmapAsArgb8888(bit);
+            if (sourceBitmap == null) {
+                // 硬件位图转换失败，软件 Canvas 无法直接绘制它。
+                return null;
+            }
+        }
+        try {
+            Bitmap bitmap = Bitmap.createBitmap(bit.getWidth(), bit.getHeight(), Config.ARGB_8888);
+            bitmap.setDensity(bit.getDensity());
+            Canvas canvas = new Canvas(bitmap);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            paint.setShader(new BitmapShader(sourceBitmap, TileMode.CLAMP, TileMode.CLAMP));
+            float radius = Math.min(bit.getWidth(), bit.getHeight()) * (pr / 100f);
+            canvas.drawRoundRect(new RectF(0, 0, bit.getWidth(), bit.getHeight()), radius, radius, paint);
+            return bitmap;
+        } finally {
+            if (sourceBitmap != bit) {
+                sourceBitmap.recycle();
+            }
+        }
+
+    }
+
+    /**
+     * 获取 Bitmap 当前像素数据的内存大小，按 1024 进制转换为带单位的文本。
+     * 不进行图片编码，不代表原始 JPG/PNG 文件大小，也不代表位图分配缓冲区的总容量。
+     * 按每行字节数乘以高度计算，在乘法前转为 long，避免 2GB 以上的结果发生 int 溢出。
+     * 例如 1024px × 1024px 的 ARGB_8888 位图通常返回 "4.0M"，约 2.3GiB 显示为 "2.3G"。
+     * long 计算仅避免数值溢出，不代表设备一定能够创建或持有超过 2GB 的位图。
+     * 用法：String size = ImageUtile.formatBitmapMemorySize(bitmap);
+     *
+     * @param bit 要查询的位图；为空或已经回收时返回 "0B"
+     * @return 带 B、K、M 或 G 单位的大小文本，无空格；非字节单位保留一位小数，按 1024 进制换算
+     */
+    public static String formatBitmapMemorySize(Bitmap bit) {
+        if (bit == null || bit.isRecycled()) {
+            // 位图为空或已经回收，使用默认大小。
+            return "0B";
+        }
+        long byteCount = (long) bit.getRowBytes() * bit.getHeight();
+        if (byteCount < 1024) {
+            return byteCount + "B";
+        }
+        String[] units = {"B", "K", "M", "G"};
+        double size = byteCount;
+        int unitIndex = 0;
+        while (size >= 1024 && unitIndex < units.length - 1) {
+            size /= 1024;
+            unitIndex++;
+        }
+        return String.format(Locale.US, "%.1f%s", size, units[unitIndex]);
+    }
+
+    /**
+     * 获取 Bitmap 的像素配置名称，例如 ARGB_8888、RGB_565、RGBA_F16 或 HARDWARE。
+     * ARGB_8888 通常每像素 4 字节，RGB_565 为 2 字节，RGBA_F16 为 8 字节；
+     * HARDWARE 表示像素数据保存在图形内存中，不能据此名称确定每像素字节数。
+     * 返回的是像素配置，不是 JPG、PNG 等原始文件格式，也不表示图片一定包含透明像素。
+     * <pre>{@code
+     * String bitmapType = ImageUtile.getBitmapConfigName(bitmap);
+     * if ("ARGB_8888".equals(bitmapType)) {
+     *     // 当前位图采用 ARGB_8888 像素配置。
+     * }
+     * }</pre>
+     *
+     * @param bit 要查询的位图；为空或已经回收时返回 "UNKNOWN"
+     * @return Bitmap.Config 的枚举名称；位图为空、已回收或 getConfig() 返回 null 时为 "UNKNOWN"
+     */
+    public static String getBitmapConfigName(Bitmap bit) {
+        if (bit == null) {
+            // 没有可查询的位图，返回未知类型。
+            return "UNKNOWN";
+        }
+        if (bit.isRecycled()) {
+            // 位图已经回收，无法查询像素配置。
+            return "UNKNOWN";
+        }
+        Config config = bit.getConfig();
+        return config == null ? "UNKNOWN" : config.name();
+    }
+
+    /**
+     * 将位图复制为可修改的 ARGB_8888 软件位图，宽高保持不变。
+     * 不会修改或回收原图，即使原图已经是 ARGB_8888，也会创建副本。
+     * <pre>{@code
+     * Bitmap convertedBitmap = ImageUtile.copyBitmapAsArgb8888(bitmap);
+     * }</pre>
+     *
+     * @param bit 原始位图；为空或已经回收时返回 null
+     * @return 新的可修改 ARGB_8888 位图；原图为空、已回收或复制失败时返回 null
+     */
+    public static Bitmap copyBitmapAsArgb8888(Bitmap bit) {
+        return copyBitmapWithConfig(bit, Config.ARGB_8888);
+    }
+
+    /**
+     * 按目标像素配置复制位图，返回新的可修改软件位图，宽高保持不变。
+     * 转为 RGB_565 时不保留透明通道，颜色精度也会降低；转换不能恢复原图已经丢失的精度。
+     * 大图转换需要额外分配内存，应在后台线程执行；本方法不回收原图。
+     * <pre>{@code
+     * Bitmap convertedBitmap = ImageUtile.copyBitmapWithConfig(bitmap, Bitmap.Config.RGB_565);
+     * String bitmapType = ImageUtile.getBitmapConfigName(convertedBitmap);
+     * }</pre>
+     *
+     * @param bit          原始位图；为空或已经回收时返回 null；可以传入 HARDWARE 位图作为转换来源
+     * @param targetConfig 目标像素配置，例如 ARGB_8888、RGB_565、ALPHA_8 或 RGBA_F16；
+     *                     为空或为 HARDWARE 时返回 null（硬件位图不可修改）。
+     *                     旧配置 ARGB_4444 在当前 Android 版本会使用 ARGB_8888 代替
+     * @return 新的可修改位图；参数无效或复制失败时返回 null，不修改原图
+     */
+    public static Bitmap copyBitmapWithConfig(Bitmap bit, Config targetConfig) {
+        if (targetConfig == null || targetConfig == Config.HARDWARE) {
+            // 目标配置必须是非空的软件位图配置，HARDWARE 不能创建可修改的位图。
+            return null;
+        }
+        if (bit == null || bit.isRecycled()) {
+            // 原始位图为空或已经回收，无法转换配置。
+            return null;
+        }
+        // 复制失败时由 copy 返回 null。
+        return bit.copy(targetConfig, true);
+    }
+
+}

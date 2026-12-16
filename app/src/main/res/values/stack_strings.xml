@@ -18,6 +18,15 @@
     <string name="stack_demo_clicked">点击了卡片 %1$d</string>
     <string name="stack_demo_added">已追加卡片 %1$d</string>
     <string name="stack_demo_reset_done">已回到第一张</string>
+    <string name="stack_demo_drag_idle">等待拖动</string>
+    <string name="stack_demo_drag_started">开始拖动卡片 %1$d</string>
+    <string name="stack_demo_drag_progress">卡片 %1$d · %2$s · %3$d%%</string>
+    <string name="stack_demo_drag_ended">卡片 %1$d 已松手</string>
+    <string name="stack_demo_toward_left">向左</string>
+    <string name="stack_demo_toward_right">向右</string>
+    <string name="stack_demo_center">原位</string>
+    <string name="stack_demo_lessen">每层叠影左右缩进</string>
+    <string name="stack_demo_lessen_value">每层左右各缩进：%1$d dp</string>
     <string-array name="stack_demo_directions">
         <item>左右均可</item>
         <item>仅向左</item>

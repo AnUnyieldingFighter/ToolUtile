@@ -40,6 +40,24 @@
             android:text="@string/stack_demo_ready"
             android:textAppearance="?attr/textAppearanceBody2" />
 
+        <TextView
+            android:id="@+id/stack_demo_progress_status"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:maxLines="2"
+            android:text="@string/stack_demo_drag_idle"
+            android:textAppearance="?attr/textAppearanceBody2" />
+
+        <ProgressBar
+            android:id="@+id/stack_demo_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:indeterminate="false"
+            android:max="100" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -119,6 +137,24 @@
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:text="@string/stack_demo_up" />
+
+        <TextView
+            android:id="@+id/stack_demo_lessen_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:labelFor="@id/stack_demo_lessen"
+            android:textAppearance="?attr/textAppearanceBody2" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/stack_demo_lessen"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:contentDescription="@string/stack_demo_lessen"
+            android:stepSize="1"
+            android:value="8"
+            android:valueFrom="0"
+            android:valueTo="24" />
 
         <TextView
             android:layout_width="match_parent"
