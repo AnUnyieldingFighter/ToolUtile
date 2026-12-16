@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blur_demo_title">图片模糊</string>
+    <string name="blur_demo_original">原图与截图区域</string>
+    <string name="blur_demo_result">模糊结果</string>
+    <string name="blur_demo_snapshot_text">View 截图样本 123 ABC</string>
+    <string name="blur_demo_sample">示例图片</string>
+    <string name="blur_demo_operation">模糊方法</string>
+    <string name="blur_demo_radius">模糊半径</string>
+    <string name="blur_demo_radius_value">模糊半径：%1$d px</string>
+    <string name="blur_demo_scale">缩小比例</string>
+    <string name="blur_demo_run">运行模糊</string>
+    <string name="blur_demo_processing">正在模糊…</string>
+    <string name="blur_demo_null">%1$s\n返回 null</string>
+    <string name="blur_demo_completed">%1$s\n耗时：%2$d ms</string>
+    <string-array name="blur_demo_operations">
+        <item>直接模糊</item>
+        <item>缩小后模糊</item>
+        <item>View 截图模糊</item>
+    </string-array>
+    <string-array name="blur_demo_samples">
+        <item>示例图片 1</item>
+        <item>示例图片 2</item>
+        <item>示例图片 3</item>
+        <item>示例图片 4</item>
+    </string-array>
+    <string-array name="blur_demo_scales">
+        <item>scale = 0.125</item>
+        <item>scale = 0.25</item>
+        <item>scale = 0.5</item>
+        <item>scale = 1.0</item>
+    </string-array>
+</resources>

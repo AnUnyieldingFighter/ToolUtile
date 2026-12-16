@@ -12,6 +12,7 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
 
 import com.apparr.toolutile.databinding.ActivityMainBinding;
+import com.apparr.toolutile.page.image.ImageBlurredFrg;
 import com.apparr.toolutile.page.image.ImageUtileFrg;
 import com.apparr.toolutile.page.refresh.RefreshEntryFrg;
 import com.apparr.toolutile.page.stack.StackFrg;
@@ -56,7 +57,8 @@ public class MainActivity extends AppCompatActivity {
         private final int[] pageTitles = {
                 R.string.refresh_demo_title,
                 R.string.stack_demo_title,
-                R.string.image_demo_title
+                R.string.image_demo_title,
+                R.string.blur_demo_title
         };
 
         private DemoPagerAdapter(@NonNull FragmentActivity activity) {
@@ -71,6 +73,8 @@ public class MainActivity extends AppCompatActivity {
                     return new StackFrg();
                 case 2:
                     return new ImageUtileFrg();
+                case 3:
+                    return new ImageBlurredFrg();
                 default:
                     return new RefreshEntryFrg();
             }
