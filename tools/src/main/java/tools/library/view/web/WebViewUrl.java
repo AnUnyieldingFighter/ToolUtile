@@ -1,6 +1,7 @@
 package tools.library.view.web;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -33,6 +34,7 @@ import com.lib.tools.R;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -109,7 +111,8 @@ public class WebViewUrl extends WebView {
         settings.setAllowUniversalAccessFromFileURLs(true);
         //缓存
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-
+        //允许网页没有用户点击就播放背景音乐
+        settings.setMediaPlaybackRequiresUserGesture(false);
 
     }
 
@@ -123,6 +126,13 @@ public class WebViewUrl extends WebView {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 setProgress(view, newProgress);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback,
+                                             FileChooserParams fileChooserParams) {
+                //收到文件请求
+                return openWebFileChooser(filePathCallback, fileChooserParams);
             }
 
             //网页请求新窗口时回调，例如 window.open 或 target="_blank"。
@@ -141,6 +151,64 @@ public class WebViewUrl extends WebView {
                 super.onCloseWindow(window);
             }
         });
+    }
+
+    private ValueCallback<Uri[]> webFileCallback;
+
+
+    //按H5的accept区分图片、视频或两者，再按multiple设置单选或多选。
+    protected boolean openWebFileChooser(ValueCallback<Uri[]> callback,
+                                         WebChromeClient.FileChooserParams params) {
+        //结束上一次选择
+        if (webFileCallback != null) {
+            webFileCallback.onReceiveValue(null);
+        }
+        webFileCallback = callback;
+
+        String[] acceptTypes = params.getAcceptTypes();
+        //true 请求拍摄，结合文件类型判断拍照或录像。
+        boolean isCapture = params.isCaptureEnabled();
+        if (acceptTypes == null) {
+            webFileCallback = null;
+            callback.onReceiveValue(null);
+            return true;
+        }
+        String types = Arrays.toString(acceptTypes);
+
+        boolean multiple = params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
+        Log.d(tag, "openUrl==> 选择文件  " + types + " isCapture:" + isCapture + " multiple:" + multiple);
+        //ArrayList<String> types = new ArrayList<>(Arrays.asList(acceptTypes));
+        if (types.contains("*/*") || (types.contains("image/") && types.contains("video/"))) {
+            //全部
+            setOpt(1, multiple);
+            return true;
+        }
+        if (types.contains("image/")) {
+            //照片
+            setOpt(2, multiple);
+            return true;
+        }
+        if (types.contains("video/")) {
+            //视频
+            setOpt(3, multiple);
+            return true;
+        }
+        if (isCapture && types.contains("image/")) {
+            //拍照
+            setOpt(4, false);
+            return true;
+        }
+        //不支持的文件类型结束本次选择。
+        webFileCallback = null;
+        callback.onReceiveValue(null);
+        return true;
+    }
+
+    //1 图片和视频 2 图片 3 视频。 isMultiple true 多选 false 单选
+    //4 拍照
+    protected void setOpt(int type, boolean isMultiple) {
+
+
     }
 
     protected ProgressBar progressBar;
@@ -487,5 +555,15 @@ public class WebViewUrl extends WebView {
                         }
                     }
                 });
+    }
+
+    @Override
+    public void destroy() {
+        if (webFileCallback != null) {
+            ValueCallback<Uri[]> callback = webFileCallback;
+            callback.onReceiveValue(null);
+            webFileCallback = null;
+        }
+        super.destroy();
     }
 }

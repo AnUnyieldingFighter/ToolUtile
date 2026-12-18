@@ -247,10 +247,14 @@ public class ImageUtileFrg extends Fragment {
     private DemoResult executeOperation(Context context, File inputFile, int operation,
                                         int width, int height, int angle, int sampleSize, int targetSize,
                                         float corner, Bitmap.Config config) throws IOException {
-        // 大小采样用例直接解码结果，避免先额外加载一份完整原图。
-        Bitmap source = operation == 11
-                ? ImageUtile.decodeSampledBitmap(inputFile.getAbsolutePath(), targetSize)
-                : ImageUtile.decodeBitmap(inputFile.getAbsolutePath());
+        Bitmap source;
+        if (operation == 11) {
+            // 按目标文件大小采样读取；true 表示采样后测量编码大小并按需微调尺寸。
+            source = ImageUtile.decodeSampledBitmap(inputFile.getAbsolutePath(), targetSize, true);
+        } else {
+            // 其他操作先读取原图，再执行对应处理。
+            source = ImageUtile.decodeBitmap(inputFile.getAbsolutePath());
+        }
         if (source == null) {
             return new DemoResult(null, context.getString(R.string.image_demo_failed,
                     context.getString(R.string.image_demo_null)));
@@ -332,9 +336,9 @@ public class ImageUtileFrg extends Fragment {
                     result = ImageUtile.decodeSampledBitmap(inputFile.getAbsolutePath());
                     call = "decodeSampledBitmap(path)";
                     break;
-                case 11: // 按文件大小采样并微调：decodeSampledBitmap(path, size)，size 单位 M
+                case 11: // 按文件大小采样并微调：decodeSampledBitmap(path, size, true)，size 单位 M
                     result = source;
-                    call = "decodeSampledBitmap(path, " + targetSize + ")";
+                    call = "decodeSampledBitmap(path, " + targetSize + ", true)";
                     detail = context.getString(R.string.image_demo_size_sample_result, call,
                             inputFile.getAbsolutePath(), ImageUtile.formatByteSize(inputFile.length()), targetSize);
                     break;
