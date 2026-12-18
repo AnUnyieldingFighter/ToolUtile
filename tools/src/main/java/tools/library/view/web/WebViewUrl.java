@@ -178,6 +178,11 @@ public class WebViewUrl extends WebView {
         boolean multiple = params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
         Log.d(tag, "openUrl==> 选择文件  " + types + " isCapture:" + isCapture + " multiple:" + multiple);
         //ArrayList<String> types = new ArrayList<>(Arrays.asList(acceptTypes));
+        if (isCapture && types.contains("image/")) {
+            //拍照
+            setOpt(4, false);
+            return true;
+        }
         if (types.contains("*/*") || (types.contains("image/") && types.contains("video/"))) {
             //全部
             setOpt(1, multiple);
@@ -191,11 +196,6 @@ public class WebViewUrl extends WebView {
         if (types.contains("video/")) {
             //视频
             setOpt(3, multiple);
-            return true;
-        }
-        if (isCapture && types.contains("image/")) {
-            //拍照
-            setOpt(4, false);
             return true;
         }
         //不支持的文件类型结束本次选择。
