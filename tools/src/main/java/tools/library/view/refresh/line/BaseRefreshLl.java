@@ -21,6 +21,7 @@ import androidx.core.view.NestedScrollingParentHelper;
 
 import java.util.ArrayList;
 
+import androidx.core.view.ViewCompat;
 import tools.library.view.refresh.listener.OnRefreshListener;
 
 /**
@@ -169,7 +170,7 @@ public class BaseRefreshLl extends LinearLayout implements NestedScrollingChild,
     public void onNestedScrollAccepted(View child, View target, int nestedScrollAxes) {
         mNestedScrollingParentHelper.onNestedScrollAccepted(child, target, nestedScrollAxes);
         resetDragMove();
-        //startNestedScroll(nestedScrollAxes & ViewCompat.SCROLL_AXIS_VERTICAL);
+        startNestedScroll(nestedScrollAxes & ViewCompat.SCROLL_AXIS_VERTICAL);
     }
 
     //本次滑动结束
@@ -178,6 +179,7 @@ public class BaseRefreshLl extends LinearLayout implements NestedScrollingChild,
         mNestedScrollingParentHelper.onStopNestedScroll(target);
         resetDragMove();
         setStop();
+        stopNestedScroll();
     }
 
     private void setStop() {
@@ -206,6 +208,7 @@ public class BaseRefreshLl extends LinearLayout implements NestedScrollingChild,
         }
         setReboundAnimator(tempType, teamHeight);
     }
+    private final int[] parentScrollConsumed = new int[2];
 
     //先于child滚动
     //在子视图消费滚动之前调用
@@ -213,11 +216,22 @@ public class BaseRefreshLl extends LinearLayout implements NestedScrollingChild,
     //前3个为输入参数，最后一个是输出参数  正数：子 View 内容向上滚动；  负数：子 View 内容向下滚动；
     @Override
     public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {
-        if (stateType == STATE.Init || stateType == STATE.Refresh) {
-            setPreScroll(target, dx, dy, consumed);
+        parentScrollConsumed[0] = 0;
+        parentScrollConsumed[1] = 0;
+        if (dy <= 0) {
+            //下拉时先让外层展开头部，剩余距离再用于刷新。
+            dispatchNestedPreScroll(dx, dy, parentScrollConsumed, null);
         }
+        if (stateType == STATE.Init || stateType == STATE.Refresh) {
+            setPreScroll(target, dx - parentScrollConsumed[0], dy - parentScrollConsumed[1], consumed);
+        }
+        if (dy > 0) {
+            //上滑时先收起刷新头，再让外层消耗剩余距离。
+            dispatchNestedPreScroll(dx - consumed[0], dy - consumed[1], parentScrollConsumed, null);
+        }
+        consumed[0] += parentScrollConsumed[0];
+        consumed[1] += parentScrollConsumed[1];
     }
-
     protected void setPreScroll(View target, int dx, int dy, int[] consumed) {
     }
 

@@ -17,7 +17,7 @@ import com.lib.tools.R;
 
 import tools.library.view.refresh.head.RefreshHeadView;
 
-/**
+/**慢慢废弃 被 RefreshLayoutLine2 取代
  * 线性刷新
  * 下拉刷新容器。
  * 目前支持 RecyclerView 和 NestedScrollView 作为主滚动内容。
@@ -110,7 +110,8 @@ public class RefreshLayoutLine extends BaseRefreshLl {
     }
 
     private void setDataLoadShow(int dy, int[] consumed) {
-        if (canChildScrollToTop()) {
+        //同一次手势中外层头部可能仍在展开，及时检查最新的刷新开关。
+        if (!isRefreshOpen || canChildScrollToTop()) {
             return;
         }
         // 使用父类的小数位移累积，慢速拖动也能连续露出刷新头。
