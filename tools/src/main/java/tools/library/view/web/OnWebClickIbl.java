@@ -2,6 +2,9 @@ package tools.library.view.web;
 
 import java.util.ArrayList;
 
+/**
+ * 接收 HTML 页面中的视频、图片、链接点击和全屏切换事件。
+ */
 public interface OnWebClickIbl {
     //1 播放 2 暂停 3 完成
     default void onVideo(int type, String html) {

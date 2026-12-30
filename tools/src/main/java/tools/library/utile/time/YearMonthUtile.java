@@ -7,7 +7,7 @@ import java.time.ZoneId;
 import java.util.Date;
 
 /**
- * Created by Administrator on 2016/2/27.
+ * 获取年月日、月份天数和星期，转换日期对象及日期文本。
  */
 public class YearMonthUtile {
     /**

@@ -1,5 +1,8 @@
 package tools.library.utile.time;
 
+/**
+ * 保存时间文本、毫秒时间戳、时区和 UTC 输出标记。
+ */
 public class TimeBean {
     public String time;
     public long timeStamp;//时间戳(毫秒级)

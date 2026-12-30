@@ -2,6 +2,9 @@ package tools.library.view.web;
 
 import java.util.ArrayList;
 
+/**
+ * 接收网页自定义协议、业务数据、JavaScript 函数检查结果和页面加载完成事件。
+ */
 public interface OnWebUrlClickIbl {
 
     /**

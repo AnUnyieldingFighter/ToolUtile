@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * Created by Administrator on 2016/2/27.
+ * 解析和格式化日期，获取上下午标记，转换时间间隔和倒计时文本。
  */
 public class DateUtile {
     public static String DATA_FORMAT_Y = "yyyy";

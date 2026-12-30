@@ -24,6 +24,9 @@ import android.view.animation.OvershootInterpolator;
 
 import tools.library.view.stack.util.AnimationUtils;
 
+/**
+ * 处理卡片的点击、拖动、滑出和回弹，更新旋转角度及透明度。
+ */
 public class SwipeHelper implements View.OnTouchListener {
 
     private final SwipeStack mSwipeStack;

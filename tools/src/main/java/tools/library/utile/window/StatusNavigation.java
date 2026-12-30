@@ -27,6 +27,9 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.lib.tools.R;
 
+/**
+ * 控制状态栏和导航条的显隐、图标明暗及背景，设置刘海区域和屏幕方向，获取系统栏高度。
+ */
 public class StatusNavigation {
     //只隐藏系统状态栏 window=getWindow()
     public static void hideSystemStatusBar(Window window) {

@@ -10,6 +10,9 @@ import android.widget.RelativeLayout;
 import com.lib.tools.R;
 import com.bumptech.glide.Glide;
 
+/**
+ * 下拉刷新头部视图，切换刷新加载动画和完成时的标志图片。
+ */
 public class RefreshHeadView extends RelativeLayout {
     public RefreshHeadView(Context context) {
         super(context);

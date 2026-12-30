@@ -9,7 +9,7 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 
 /**
- * Created by Admin on 2016/8/17.
+ * 转换数字和颜色值，格式化小数及文件大小，执行加减乘除。
  */
 public class NumberUtile {
     /**

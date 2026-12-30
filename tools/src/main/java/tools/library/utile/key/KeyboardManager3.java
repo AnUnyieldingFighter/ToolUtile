@@ -12,73 +12,7 @@ import androidx.core.view.WindowInsetsCompat;
 import tools.library.utile.window.WindowInsets;
 
 /**
- * 通过 WindowInsetsCompat 监听软键盘显示状态及底部占位高度，所有方法在主线程调用。
- * 本类只报告状态，不负责打开/关闭键盘，不自动移动布局，也不提供键盘动画回调。
- * 首次收到状态时始终通知；之后仅在显隐状态或扣除导航栏后的占位高度变化时通知。
- * <p>使用约定：一个窗口只能使用一个 KeyboardManager3 实例，一个实例只监听一个窗口。
- * Activity、Dialog、PopupWindow 分别属于不同窗口，应各自持有独立实例，不能共用。
- * 不要对同一窗口创建多个实例注册，否则后注册的监听会覆盖先注册的监听，取消时也可能互相影响。
- * 此约定由调用方遵守，代码不自动检查。先设置回调，再注册监听：
- * Activity 在 setContentView 之后调用 setAct，退出时调用 setCancelAct；
- * Dialog 在 show 之后调用 setDialog，关闭时调用 setCancelDialog；
- * PopupWindow 在 showAtLocation/showAsDropDown 之后调用 setPopupWindow，关闭时调用 setCancelPopupWindow。
- * 分别注册到 Activity 的 android.R.id.content、Dialog 的 DecorView、PopupWindow 的 ContentView。
- * 同一视图只能有一个 Insets 监听，注册会替换已有监听，取消也会清除该位置当前的监听。
- * 当前 onApplyWindowInsets 是私有方法，不能从外部已有监听中转调，接入前应协调好监听归属。</p>
- * <p>当前方法不检查空对象：Dialog 及其 Window、PopupWindow 及其 ContentView 须有效。
- * Dialog/PopupWindow 的 View 应在窗口显示并附着后再请求 Insets。
- * 同一实例不要同时监听多个窗口，否则 keyboardVisible 会在窗口间相互影响。
- * 取消监听会将显隐状态重置为 null、高度清零，恢复首次状态；不会清空回调或清零页面占位。
- * 同一窗口取消后可重新注册，首次收到显示状态时按开启回报；若已清空回调，须先重新设置回调。</p>
- * <p>回调高度单位为 px，计算方式是 max(0, IME底部高度 - 可见导航栏底部高度)。
- * 适用于页面已经单独避让导航栏的情况；它不是所有键盘（例如浮动键盘）的实际面板高度。
- * 浮动键盘可能显示但底部占位为0，显示状态应以 isOpen 为准。
- * Android 11 及以上通常更可靠；较旧系统依赖兼容推算，建议使用 adjustResize，并验证窗口配置。
- * PopupWindow 能否收到可靠的 IME Insets 还受焦点、输入法模式及系统版本影响，须在目标设备验证。
- * 布局自行处理键盘避让时不要把系统自动缩小的区域再重复扣除。</p>
- * <pre>{@code
- * // Activity 成员变量，供 onDestroy 取消监听。
- * private final KeyboardManager3 keyboardManager = new KeyboardManager3();
- *
- * // 在 onCreate 中、setContentView 之后调用；回调先于注册设置，以接收首次状态。
- * KeyboardListener listener = new KeyboardListener() {
- *     @Override
- *     public void onVisibilityChanged(boolean isOpen, int keyboardHeight, int status) {
- *         // isOpen：是否显示；keyboardHeight：扣除导航栏后的底部占位，单位 px。
- *         // status：0关闭、1开启、2已开启时占位高度发生变化。
- *         // 在这里更新页面状态；占位布局应根据自己的窗口避让方式选择是否调整。
- *     }
- * };
- * keyboardManager.setKeyboardListener(listener);
- * keyboardManager.setAct(this);
- *
- * // 在同一个 Activity 的 onDestroy 中、super.onDestroy() 之前调用。
- * keyboardManager.setCancelAct(this);
- * keyboardManager.setKeyboardListener(null);
- *
- * // Dialog 用法：dialog 已创建，listener 是上面同类形式的回调；每个窗口单独创建管理器。
- * KeyboardManager3 dialogManager = new KeyboardManager3();
- * dialogManager.setKeyboardListener(listener);
- * dialog.setOnDismissListener(ignored -> {
- *     dialogManager.setCancelDialog(dialog);
- *     dialogManager.setKeyboardListener(null);
- * });
- * dialog.show();
- * dialogManager.setDialog(dialog);
- *
- * // PopupWindow 用法：已设置 ContentView，并配置好所需的焦点和输入法模式。
- * KeyboardManager3 popupManager = new KeyboardManager3();
- * popupManager.setKeyboardListener(listener);
- * popupWindow.setOnDismissListener(() -> {
- *     popupManager.setCancelPopupWindow(popupWindow);
- *     popupManager.setKeyboardListener(null);
- * });
- * popupWindow.showAtLocation(anchor, android.view.Gravity.BOTTOM, 0, 0);
- * popupManager.setPopupWindow(popupWindow);
- * // 若已有 dismiss 监听，请把清理代码合并进去，避免重新设置覆盖原来的业务逻辑。
- * }</pre>
- * ViewCompat.requestApplyInsets(view)//请求系统重新向该 View 分发当前的窗口边距信息
- * WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(v)//获取窗口信息
+ * 监听 Activity、Dialog、PopupWindow 中软键盘的显隐状态和扣除导航栏后的底部占位高度。
  */
 public class KeyboardManager3 {
 

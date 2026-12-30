@@ -18,6 +18,9 @@ package tools.library.view.stack.util;
 
 import android.animation.Animator;
 
+/**
+ * 提供动画监听适配类，方便只处理动画结束事件。
+ */
 public class AnimationUtils {
 
     public static abstract class AnimationEndListener implements Animator.AnimatorListener {

@@ -10,6 +10,9 @@ import java.util.regex.Pattern;
 
 import androidx.core.text.HtmlCompat;
 
+/**
+ * 处理 HTML 文本，以及读取、添加和修改 URL 参数。
+ */
 public class HtmlTextUtil {
     /**
      * <em style=\"color:red;\">test</em>

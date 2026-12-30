@@ -7,6 +7,9 @@ import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 
+/**
+ * 将 Bitmap 转换为 Base64 文本，或将 Base64 文本解码为 Bitmap。
+ */
 public class ImageBase64 {
     //Bitmap bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
     public static String convertBitmapToBase64(Bitmap bitmap) {
