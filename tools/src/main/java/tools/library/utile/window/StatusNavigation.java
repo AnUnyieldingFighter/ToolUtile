@@ -153,15 +153,25 @@ public class StatusNavigation {
             WindowManager.LayoutParams lp = window.getAttributes();
             int cutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
             if (isExtend) {
-                //Android 11及以上允许所有边缘进入刘海区域，旧版本使用短边模式。
+
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    //允许窗口内容延伸到屏幕各个边缘的刘海、挖孔区域，不限于短边。
                     cutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
                 } else {
+                    //允许窗口内容延伸到屏幕短边的刘海区域，长边的刘海区域仍需避让。
+                    //竖屏：短边是顶部和底部。
+                    //横屏：短边是左侧和右侧。
                     cutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 }
             }
+            // 读取配置
+            //0	DEFAULT	按系统默认规则处理
+            //1	SHORT_EDGES	允许内容进入屏幕短边的刘海区域
+            //2	NEVER	请求内容不进入刘海区域
+            //3	ALWAYS	允许内容进入各边的刘海区域，Android 11 起支持
+            int mode = lp.layoutInDisplayCutoutMode;
             //以窗口实际属性为准，避免横竖屏切换后仅凭缓存跳过设置。
-            if (lp.layoutInDisplayCutoutMode != cutoutMode) {
+            if ( mode != cutoutMode) {
                 lp.layoutInDisplayCutoutMode = cutoutMode;
                 window.setAttributes(lp);
             }
