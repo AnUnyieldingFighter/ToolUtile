@@ -16,6 +16,7 @@ import com.google.android.material.appbar.MaterialToolbar;
 
 import tools.library.utile.key.KeyboardListener;
 import tools.library.utile.key.KeyboardManager3;
+import tools.library.utile.key.KeyboardUtile;
 
 /**
  * 输入法演示：注册 KeyboardManager3，显示实际回调，提供键盘显隐按钮及底部输入框。
@@ -72,12 +73,10 @@ public class KeyboardAct extends AppCompatActivity {
         });
         keyboardManager.setAct(this);
 
-        findViewById(R.id.keyboard_demo_show).setOnClickListener(view -> {
-            input.requestFocus();
-            WindowCompat.getInsetsController(getWindow(), input).show(WindowInsetsCompat.Type.ime());
-        });
+        findViewById(R.id.keyboard_demo_show).setOnClickListener(view ->
+                KeyboardUtile.showInActivity(this, input));
         findViewById(R.id.keyboard_demo_hide).setOnClickListener(view ->
-                WindowCompat.getInsetsController(getWindow(), input).hide(WindowInsetsCompat.Type.ime()));
+                KeyboardUtile.hideInActivity(this));
         ViewCompat.requestApplyInsets(root);
     }
 

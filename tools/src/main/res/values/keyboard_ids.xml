@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 仅供 KeyboardUtile 保存窗口尚未执行的键盘显示请求，使用独立 key 避免覆盖业务 tag。 -->
+    <item name="keyboard_pending_show_request" type="id" />
+</resources>
