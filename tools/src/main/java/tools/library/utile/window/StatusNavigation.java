@@ -18,6 +18,7 @@ import java.lang.reflect.Method;
 
 import androidx.annotation.NonNull;
 import androidx.core.graphics.Insets;
+import androidx.core.view.DisplayCutoutCompat;
 import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -134,8 +135,18 @@ public class StatusNavigation {
         View content = activity.findViewById(android.R.id.content);
         WindowInsetsCompat insets = WindowInsets.getInstance().getRootWindowInsets(content);
         // 窗口信息已就绪且没有刘海，不需要设置刘海模式。
-        if (insets != null && insets.getDisplayCutout() == null) {
-            return;
+        if (insets != null) {
+            //缺口信息
+            DisplayCutoutCompat cutout = insets.getDisplayCutout();
+            if (cutout == null) {
+                return;
+            }
+            //缺口所在形成的区域
+            //int top = cutout.getSafeInsetTop();       // 顶部安全距离，单位 px
+            //int bottom = cutout.getSafeInsetBottom(); // 底部安全距离
+            //int left = cutout.getSafeInsetLeft();     // 左侧安全距离
+            //int right = cutout.getSafeInsetRight();   // 右侧安全距离
+            //List<Rect> bounds = cutout.getBoundingRects(); // 缺口所在的矩形区域
         }
         Window window = activity.getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
