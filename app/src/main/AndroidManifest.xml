@@ -12,6 +12,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ToolUtile">
         <activity
+            android:name=".act.KeyboardAct"
+            android:exported="false"
+            android:label="@string/keyboard_demo_title"
+            android:theme="@style/Theme.ToolUtile.NoActionBar"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
+        <activity
             android:name=".act.StackAct"
             android:exported="false"
             android:label="@string/stack_demo_title"

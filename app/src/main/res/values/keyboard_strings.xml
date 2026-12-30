@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_demo_title">输入法</string>
+    <string name="keyboard_demo_open">打开输入法监听演示</string>
+    <string name="keyboard_demo_instructions">点击底部输入框或“显示键盘”，观察显隐状态和占位高度。也可通过“隐藏键盘”或系统返回操作收起键盘。\n\n高度单位为 px，已扣除可见导航栏。浮动键盘可能显示但占位为 0；切换输入法或候选栏可观察回调变化。</string>
+    <string name="keyboard_demo_waiting">等待键盘状态…</string>
+    <string name="keyboard_demo_state_value">键盘：%1$s\n扣除导航栏后的占位：%2$d px\n回调状态：%3$d（%4$s）</string>
+    <string name="keyboard_demo_visible">显示</string>
+    <string name="keyboard_demo_hidden">隐藏</string>
+    <string name="keyboard_demo_opened">开启</string>
+    <string name="keyboard_demo_updated">已开启，收到更新</string>
+    <string name="keyboard_demo_closed">关闭</string>
+    <string name="keyboard_demo_show">显示键盘</string>
+    <string name="keyboard_demo_hide">隐藏键盘</string>
+    <string name="keyboard_demo_input_hint">点击这里输入文字</string>
+</resources>

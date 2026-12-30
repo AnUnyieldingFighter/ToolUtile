@@ -14,6 +14,7 @@ import androidx.viewpager2.adapter.FragmentStateAdapter;
 import com.apparr.toolutile.databinding.ActivityMainBinding;
 import com.apparr.toolutile.page.image.ImageBlurredFrg;
 import com.apparr.toolutile.page.image.ImageUtileFrg;
+import com.apparr.toolutile.page.key.KeyboardEntryFrg;
 import com.apparr.toolutile.page.refresh.RefreshEntryFrg;
 import com.apparr.toolutile.page.stack.StackFrg;
 import com.google.android.material.tabs.TabLayoutMediator;
@@ -58,7 +59,8 @@ public class MainActivity extends AppCompatActivity {
                 R.string.refresh_demo_title,
                 R.string.stack_demo_title,
                 R.string.image_demo_title,
-                R.string.blur_demo_title
+                R.string.blur_demo_title,
+                R.string.keyboard_demo_title
         };
 
         private DemoPagerAdapter(@NonNull FragmentActivity activity) {
@@ -75,6 +77,8 @@ public class MainActivity extends AppCompatActivity {
                     return new ImageUtileFrg();
                 case 3:
                     return new ImageBlurredFrg();
+                case 4:
+                    return new KeyboardEntryFrg();
                 default:
                     return new RefreshEntryFrg();
             }
