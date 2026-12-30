@@ -171,7 +171,7 @@ public class StatusNavigation {
             //3	ALWAYS	允许内容进入各边的刘海区域，Android 11 起支持
             int mode = lp.layoutInDisplayCutoutMode;
             //以窗口实际属性为准，避免横竖屏切换后仅凭缓存跳过设置。
-            if ( mode != cutoutMode) {
+            if (mode != cutoutMode) {
                 lp.layoutInDisplayCutoutMode = cutoutMode;
                 window.setAttributes(lp);
             }
@@ -204,7 +204,13 @@ public class StatusNavigation {
         }
         return result;
     }
-
+    public static int getStatusBarHeightNow(Activity activity) {
+        View rootView = activity.findViewById(android.R.id.content);
+        WindowInsetsCompat insets = WindowInsets.getInstance().getRootWindowInsets(rootView);
+        //仅仅是导航条高度(底部导航条)
+        int statusHeight = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
+        return statusHeight;
+    }
     //获取虚拟按键的高度
     public static int getNavigationBarHeight(Context context) {
         int result = 0;
@@ -216,6 +222,14 @@ public class StatusNavigation {
             }
         }
         return result;
+    }
+
+    public static int getNavigationBarHeightNow(Activity activity) {
+        View rootView = activity.findViewById(android.R.id.content);
+        WindowInsetsCompat insets = WindowInsets.getInstance().getRootWindowInsets(rootView);
+        //仅仅是导航条高度(底部导航条)
+        int navigationHeight = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
+        return navigationHeight;
     }
 
     /**

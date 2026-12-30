@@ -11,7 +11,26 @@ import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-
+/**
+ * Insets {
+ * left;   // 从窗口左边向内占用多少
+ * top;    // 从窗口上边向内占用多少
+ * right;  // 从窗口右边向内占用多少
+ * bottom; // 从窗口下边向内占用多少
+ * }
+ * Insets 这四个方向，都是以整个窗口的边缘为参照
+ * ┌────────────────────┐
+ * │ 状态栏             │ ← Type.statusBars()   从窗口部向内占用：top
+ * ├────────────────────┤
+ * │                    │
+ * │ 页面内容           │
+ * │                    │
+ * ├────────────────────┤
+ * │ 导航栏             │ ← Type.navigationBars() 从窗口底部向内占用：bottom
+ * └────────────────────┘
+ * getInsets(Type.statusBars()).top：① 到 ② 的距离。
+ * getInsets(Type.navigationBars()).bottom：③ 到 ④ 的距离
+ */
 public class WindowInsets {
     private static WindowInsets WindowInsets;
 
