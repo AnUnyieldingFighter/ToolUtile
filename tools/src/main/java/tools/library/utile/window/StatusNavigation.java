@@ -88,9 +88,8 @@ public class StatusNavigation {
      * @param window   所属窗口，须与 activity 的窗口一致
      * @param activity 所属 Activity，须已执行 setContentView
      * @param isNormal true 请求普通布局；false 请求内容延伸到系统栏下方
-     * @return 两个遮罩对象，索引 0 为状态栏、1 为导航条；重复调用返回的元素是同一组对象，勿自行移除
      */
-    public static ColorDrawable[] showAll(Window window, Activity activity, boolean isNormal) {
+    public static void showAll(Window window, Activity activity, boolean isNormal) {
         //false：沉浸式（状态栏和导航条） true 内容在状态栏下方
         WindowCompat.setDecorFitsSystemWindows(window, isNormal);
         // 系统栏保持透明，由 DecorView 上的遮罩提供半透明背景，兼容新系统强制透明的情况。
@@ -119,9 +118,9 @@ public class StatusNavigation {
         controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         //显示状态栏、导航栏和 caption bar
         controller.show(WindowInsetsCompat.Type.systemBars());
-        scrim.setSystemBarScrimBounds(WindowInsets.getInstance().getRootWindowInsets(rootView));
+        WindowInsetsCompat windowInsets = WindowInsets.getInstance().getRootWindowInsets(rootView);
+        scrim.setSystemBarScrimBounds(windowInsets);
 
-        return new ColorDrawable[]{scrim.statusBarScrim, scrim.navigationBarScrim};
     }
 
     /**
@@ -204,13 +203,18 @@ public class StatusNavigation {
         }
         return result;
     }
+
+    // 获取当前顶部状态栏占用高度，单位 px；Insets 未就绪返回 -1，状态栏隐藏时返回 0。
     public static int getStatusBarHeightNow(Activity activity) {
         View rootView = activity.findViewById(android.R.id.content);
         WindowInsetsCompat insets = WindowInsets.getInstance().getRootWindowInsets(rootView);
-        //仅仅是导航条高度(底部导航条)
+        if (insets == null) {
+            return -1;
+        }
         int statusHeight = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
         return statusHeight;
     }
+
     //获取虚拟按键的高度
     public static int getNavigationBarHeight(Context context) {
         int result = 0;
@@ -224,9 +228,13 @@ public class StatusNavigation {
         return result;
     }
 
+    // 获取当前底部导航条占用高度，单位 px；Insets 未就绪返回 -1，隐藏或位于侧边时返回 0。
     public static int getNavigationBarHeightNow(Activity activity) {
         View rootView = activity.findViewById(android.R.id.content);
         WindowInsetsCompat insets = WindowInsets.getInstance().getRootWindowInsets(rootView);
+        if (insets == null) {
+            return -1;
+        }
         //仅仅是导航条高度(底部导航条)
         int navigationHeight = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
         return navigationHeight;
