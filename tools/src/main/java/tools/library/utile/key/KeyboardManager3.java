@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import tools.library.utile.window.WindowInsets;
 
 /**
  * 通过 WindowInsetsCompat 监听软键盘显示状态及底部占位高度，所有方法在主线程调用。
@@ -92,9 +93,7 @@ public class KeyboardManager3 {
     public void setAct(Activity act) {
         View rootView = act.findViewById(android.R.id.content);
         // 注册系统窗口边距变化监听，rootView 接收 Insets 后继续向子布局分发。
-        ViewCompat.setOnApplyWindowInsetsListener(rootView, new OnChangeListener());
-        //请求系统给 rootView 重新分发一次当前的 Insets 信息
-        ViewCompat.requestApplyInsets(rootView);
+        WindowInsets.getInstance().setListenerAdd(rootView,listener);
     }
 
     /**
@@ -108,9 +107,7 @@ public class KeyboardManager3 {
     public void setDialog(Dialog dialog) {
         View rootView = dialog.getWindow().getDecorView();
         // 注册系统窗口边距变化监听，rootView 接收 Insets 后继续向子布局分发。
-        ViewCompat.setOnApplyWindowInsetsListener(rootView, new OnChangeListener());
-        //请求系统给 rootView 重新分发一次当前的 Insets 信息
-        ViewCompat.requestApplyInsets(rootView);
+        WindowInsets.getInstance().setListenerAdd(rootView,listener);
     }
 
     /**
@@ -125,9 +122,7 @@ public class KeyboardManager3 {
     public void setPopupWindow(PopupWindow popupWindow) {
         View rootView = popupWindow.getContentView();
         // 注册系统窗口边距变化监听，rootView 接收 Insets 后继续向子布局分发。
-        ViewCompat.setOnApplyWindowInsetsListener(rootView, new OnChangeListener());
-        //请求系统给 rootView 重新分发一次当前的 Insets 信息
-        ViewCompat.requestApplyInsets(rootView);
+        WindowInsets.getInstance().setListenerAdd(rootView,listener);
     }
 
 
@@ -151,7 +146,7 @@ public class KeyboardManager3 {
         //窗口标题栏变化：例如桌面窗口模式下的标题栏显示或隐藏。
         //首次布局或重新附着窗口：可能分发当前的 Insets。
         //主动请求重新分发：调用 ViewCompat.requestApplyInsets(view)。
-        ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
+        WindowInsets.getInstance().setListenerDelete(rootView,listener);
         keyboardVisible = null;
         lastKeyboardHeight = 0;
     }
@@ -165,7 +160,7 @@ public class KeyboardManager3 {
      */
     public void setCancelDialog(Dialog dialog) {
         View rootView = dialog.getWindow().getDecorView();
-        ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
+        WindowInsets.getInstance().setListenerDelete(rootView,listener);
         keyboardVisible = null;
         lastKeyboardHeight = 0;
 
@@ -181,7 +176,7 @@ public class KeyboardManager3 {
      */
     public void setCancelPopupWindow(PopupWindow popupWindow) {
         View rootView = popupWindow.getContentView();
-        ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
+        WindowInsets.getInstance().setListenerDelete(rootView,listener);
         keyboardVisible = null;
         lastKeyboardHeight = 0;
 
@@ -240,24 +235,14 @@ public class KeyboardManager3 {
         }
     }
 
-    //监听对象
-    class OnChangeListener implements OnApplyWindowInsetsListener {
-        //WindowInsetsCompat:记录系统界面占用窗口边缘多少空间的对象。例如状态栏、导航栏、键盘各占了多少。
-        //键盘在底部占用的高度，单位 px。
-        //int height = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-        //键盘是否显示。
-        //boolean visible = insets.isVisible(WindowInsetsCompat.Type.ime());
-        //状态栏在顶部占用的高度。
-        //int top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
-        //底部导航条
-        //int bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
+    private OnApplyWindowInsetsListener listener = new OnApplyWindowInsetsListener() {
         @NonNull
         @Override
         public WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
             KeyboardManager3.this.onApplyWindowInsets(insets);
-            //继续传给子布局，保留原来的导航栏处理。
             return insets;
         }
-    }
+    };
+
 
 }
