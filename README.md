@@ -267,6 +267,22 @@ Bitmap corrected = ImageUtile.getBitDegreeRedress(context, uri, bitmap, true, tr
 
 `setSchemes()` 为 protected 方法，需在子类中配置自定义协议。`setWebFun()` 仅检查函数是否存在，实际调用需另行执行。
 
+## 二十二：NumberUtile 数字处理
+
+源码：[NumberUtile.java](tools/src/main/java/tools/library/utile/other/NumberUtile.java)
+
+1. 字符串转 int，支持指定失败默认值：`getStringToInt()`，默认返回 -1。
+2. 字符串转 long，支持指定失败默认值：`getStringToLong()`，默认返回 0。
+3. 字符串转 float，支持指定失败默认值：`getStringToFloat()`，默认返回 0。
+4. 字符串转 double，支持指定失败默认值：`getStringToDouble()`，默认返回 -1。
+5. 将 double 转为 Float：`getDoubleToFloat()`。
+6. 将字节数换算为 MB，截取两位小数：`convertBytesToMB2()`。
+7. 解析颜色字符串，支持指定失败默认颜色：`getColor()`，未指定时失败返回 -100。
+8. 将数字格式化为一位或两位小数的文本：`setDecimal1()`、`setDecimal2()`。
+9. 将数字四舍五入到四位小数后返回固定四位小数的字符串：`setDecimal4()`。
+
+MB 换算在 API 26 及以上使用 1000 进制。三个小数方法统一接收 Double，使用 BigDecimal 按十进制数值进行 HALF_UP 舍入，null、NaN、无穷值按 0 处理，并返回固定小数位、使用小数点且不随地区变化的字符串。`setDecimal4()` 固定显示四位小数，例如 1.2 返回 "1.2000"。
+
 ## 接入与演示
 
 在同一 Gradle 工程中引用 `tools` 模块：
