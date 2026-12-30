@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat;
 /**
  * 通过 WindowInsetsCompat 监听软键盘显示状态及底部占位高度，所有方法在主线程调用。
  * 本类只报告状态，不负责打开/关闭键盘，不自动移动布局，也不提供键盘动画回调。
+ * 首次收到状态时始终通知；之后仅在显隐状态或扣除导航栏后的占位高度变化时通知。
  * <p>使用约定：一个窗口只能使用一个 KeyboardManager3 实例，一个实例只监听一个窗口。
  * Activity、Dialog、PopupWindow 分别属于不同窗口，应各自持有独立实例，不能共用。
  * 不要对同一窗口创建多个实例注册，否则后注册的监听会覆盖先注册的监听，取消时也可能互相影响。
@@ -26,7 +27,7 @@ import androidx.core.view.WindowInsetsCompat;
  * <p>当前方法不检查空对象：Dialog 及其 Window、PopupWindow 及其 ContentView 须有效。
  * Dialog/PopupWindow 的 View 应在窗口显示并附着后再请求 Insets。
  * 同一实例不要同时监听多个窗口，否则 keyboardVisible 会在窗口间相互影响。
- * 取消监听会将 keyboardVisible 重置为 false，但不会清空回调或清零页面占位；占位由调用方清理。
+ * 取消监听会将显隐状态重置为 null、高度清零，恢复首次状态；不会清空回调或清零页面占位。
  * 同一窗口取消后可重新注册，首次收到显示状态时按开启回报；若已清空回调，须先重新设置回调。</p>
  * <p>回调高度单位为 px，计算方式是 max(0, IME底部高度 - 可见导航栏底部高度)。
  * 适用于页面已经单独避让导航栏的情况；它不是所有键盘（例如浮动键盘）的实际面板高度。
@@ -43,12 +44,8 @@ import androidx.core.view.WindowInsetsCompat;
  *     @Override
  *     public void onVisibilityChanged(boolean isOpen, int keyboardHeight, int status) {
  *         // isOpen：是否显示；keyboardHeight：扣除导航栏后的底部占位，单位 px。
- *         // status：0关闭、1首次开启、2已开启时再次收到 Insets。
+ *         // status：0关闭、1开启、2已开启时占位高度发生变化。
  *         // 在这里更新页面状态；占位布局应根据自己的窗口避让方式选择是否调整。
- *     }
- *     @Override
- *     public void onMove(float move, int moveLength) {
- *         // KeyboardManager3 不触发此回调，无需处理。
  *     }
  * };
  * keyboardManager.setKeyboardListener(listener);
@@ -79,13 +76,10 @@ import androidx.core.view.WindowInsetsCompat;
  * popupManager.setPopupWindow(popupWindow);
  * // 若已有 dismiss 监听，请把清理代码合并进去，避免重新设置覆盖原来的业务逻辑。
  * }</pre>
- *
- * ViewCompat.requestApplyInsets() //请求系统重新向这个 View 分发当前的窗口边距信息
+ * <p>ViewCompat.requestApplyInsets(view)：请求系统重新向该 View 分发当前的窗口边距信息。</p>
  */
 public class KeyboardManager3 {
 
-    // 当前实例上次收到的键盘显隐状态，用于区分开启/更新；取消时重置为 false，不应在多个窗口间共用。
-    private boolean keyboardVisible;
 
     /**
      * 在 Activity 内容容器注册监听，并请求分发当前 Insets；应在 setContentView 之后调用一次。
@@ -139,19 +133,20 @@ public class KeyboardManager3 {
     /**
      * 移除指定 Activity 内容容器上的 Insets 监听；不会触发关闭回调，也不会清空外部回调或页面占位。
      * 如有占位需由页面自行清零；本方法会移除该位置当前的监听，不能用来清理别人的注册。
-     * 取消时重置 keyboardVisible，再次注册后首次收到显示状态时按开启回报。
+     * 取消时将显隐状态重置为 null、高度清零，再次注册后首次状态仍会通知。
      *
      * @param act 非 null，须与 setAct 时传入的 Activity 一致，内容容器应仍是注册时的视图
      */
     public void setCancelAct(Activity act) {
         View rootView = act.findViewById(android.R.id.content);
         ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
-        keyboardVisible = false;
+        keyboardVisible = null;
+        lastKeyboardHeight = 0;
     }
 
     /**
      * 移除 Dialog 的 DecorView 上的 Insets 监听，通常在 onDismiss 中调用。
-     * 重置 keyboardVisible，不会触发关闭回调，不清空外部回调，也不修改页面布局。
+     * 将显隐状态重置为 null、高度清零；不会触发关闭回调，不清空外部回调，也不修改页面布局。
      * 建议随后调用 setKeyboardListener(null)；不能用来移除其他代码注册的监听。
      *
      * @param dialog 非 null，须与 setDialog 时相同，Window 和 DecorView 必须仍然有效且未被更换
@@ -159,12 +154,14 @@ public class KeyboardManager3 {
     public void setCancelDialog(Dialog dialog) {
         View rootView = dialog.getWindow().getDecorView();
         ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
-        keyboardVisible = false;
+        keyboardVisible = null;
+        lastKeyboardHeight = 0;
+
     }
 
     /**
      * 移除 PopupWindow 内容 View 上的 Insets 监听，通常在 OnDismissListener 中调用。
-     * 重置 keyboardVisible，不会触发关闭回调，不清空外部回调，也不修改页面布局。
+     * 将显隐状态重置为 null、高度清零；不会触发关闭回调，不清空外部回调，也不修改页面布局。
      * 必须在替换或清空 ContentView 之前取消，否则会操作到新的 View，旧 View 上的监听仍然保留。
      * 建议随后调用 setKeyboardListener(null)，已有关闭监听时将清理代码合并到原监听中。
      *
@@ -173,7 +170,9 @@ public class KeyboardManager3 {
     public void setCancelPopupWindow(PopupWindow popupWindow) {
         View rootView = popupWindow.getContentView();
         ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
-        keyboardVisible = false;
+        keyboardVisible = null;
+        lastKeyboardHeight = 0;
+
     }
 
     // 外部状态回调，null 表示暂不向外通知。
@@ -188,10 +187,15 @@ public class KeyboardManager3 {
         this.keyboardListener = keyboardListener;
     }
 
+    // 上次收到的软键盘状态：null 表示尚未收到，true 表示显示，false 表示隐藏；取消时重置为 null。
+    private Boolean keyboardVisible;
+    // 上次收到的占位高度，单位 px；与显隐状态一起用于去重，取消时清零。
+    private int lastKeyboardHeight;
+
     /**
      * 内部读取并回报键盘信息，由 OnChangeListener 调用，不对外提供转调入口。
-     * status=2 只表示此前已打开，本次又收到 Insets，不保证高度发生了变化；也可能重复回报关闭状态。
-     * 本类不产生 status=3（旧版监听的分屏状态），也不会调用 onMove。
+     * 首次始终通知；后续显隐状态和占位高度都未改变时跳过，status=2 表示已开启时占位高度改变。
+     * 只产生状态0、1、2，不提供高度动画回调。
      *
      * @param insets 非 null 的当前窗口 Insets，来自 Activity、Dialog 或 PopupWindow 注册视图的回调
      */
@@ -202,12 +206,23 @@ public class KeyboardManager3 {
         //仅仅是导航条高度(底部导航条)
         int navigationHeight = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
         height = Math.max(0, height - navigationHeight);
+        //首次状态不能跳过；后续仅在显隐或高度变化时通知，避免重复刷新布局。
+        if (keyboardVisible != null && visible == keyboardVisible && height == lastKeyboardHeight) {
+            return;
+        }
         //0：关闭，1：开启，2：更新。
         int status = 0;
-        if (visible) {
-            status = keyboardVisible ? 2 : 1;
+        if (!visible) {
+            status = 0;
+        } else {
+            if (keyboardVisible != null && keyboardVisible) {
+                status = 2;
+            } else {
+                status = 1;
+            }
         }
         keyboardVisible = visible;
+        lastKeyboardHeight = height;
         if (keyboardListener != null) {
             keyboardListener.onVisibilityChanged(visible, height, status);
         }

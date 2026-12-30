@@ -8,7 +8,7 @@
     <string name="keyboard_demo_visible">显示</string>
     <string name="keyboard_demo_hidden">隐藏</string>
     <string name="keyboard_demo_opened">开启</string>
-    <string name="keyboard_demo_updated">已开启，收到更新</string>
+    <string name="keyboard_demo_updated">已开启，占位高度改变</string>
     <string name="keyboard_demo_closed">关闭</string>
     <string name="keyboard_demo_show">显示键盘</string>
     <string name="keyboard_demo_hide">隐藏键盘</string>

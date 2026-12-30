@@ -58,7 +58,7 @@ public class KeyboardAct extends AppCompatActivity {
                     case 1: // 关闭变为开启。
                         statusLabel = R.string.keyboard_demo_opened;
                         break;
-                    case 2: // 键盘已开启时再次收到 Insets，不一定是高度改变。
+                    case 2: // 键盘已开启时占位高度改变，重复状态已由管理器过滤。
                         statusLabel = R.string.keyboard_demo_updated;
                         break;
                     default: // 0：关闭。
@@ -68,11 +68,6 @@ public class KeyboardAct extends AppCompatActivity {
                 state.setText(getString(R.string.keyboard_demo_state_value,
                         getString(isOpen ? R.string.keyboard_demo_visible : R.string.keyboard_demo_hidden),
                         keyboardHeight, status, getString(statusLabel)));
-            }
-
-            @Override
-            public void onMove(float move, int moveLength) {
-                // KeyboardManager3 不触发动画回调，本例只观察系统 Insets 状态。
             }
         });
         keyboardManager.setAct(this);
