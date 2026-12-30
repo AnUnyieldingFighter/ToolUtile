@@ -79,6 +79,8 @@ import androidx.core.view.WindowInsetsCompat;
  * popupManager.setPopupWindow(popupWindow);
  * // 若已有 dismiss 监听，请把清理代码合并进去，避免重新设置覆盖原来的业务逻辑。
  * }</pre>
+ *
+ * ViewCompat.requestApplyInsets() //请求系统重新向这个 View 分发当前的窗口边距信息
  */
 public class KeyboardManager3 {
 
@@ -134,7 +136,6 @@ public class KeyboardManager3 {
     }
 
 
-
     /**
      * 移除指定 Activity 内容容器上的 Insets 监听；不会触发关闭回调，也不会清空外部回调或页面占位。
      * 如有占位需由页面自行清零；本方法会移除该位置当前的监听，不能用来清理别人的注册。
@@ -147,6 +148,7 @@ public class KeyboardManager3 {
         ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
         keyboardVisible = false;
     }
+
     /**
      * 移除 Dialog 的 DecorView 上的 Insets 监听，通常在 onDismiss 中调用。
      * 重置 keyboardVisible，不会触发关闭回调，不清空外部回调，也不修改页面布局。
@@ -159,6 +161,7 @@ public class KeyboardManager3 {
         ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
         keyboardVisible = false;
     }
+
     /**
      * 移除 PopupWindow 内容 View 上的 Insets 监听，通常在 OnDismissListener 中调用。
      * 重置 keyboardVisible，不会触发关闭回调，不清空外部回调，也不修改页面布局。
@@ -167,7 +170,7 @@ public class KeyboardManager3 {
      *
      * @param popupWindow 非 null，须与 setPopupWindow 时相同，ContentView 必须仍是原注册视图且非 null
      */
-    public void setCancelPopupWindow(PopupWindow popupWindow)  {
+    public void setCancelPopupWindow(PopupWindow popupWindow) {
         View rootView = popupWindow.getContentView();
         ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
         keyboardVisible = false;
@@ -184,6 +187,7 @@ public class KeyboardManager3 {
     public void setKeyboardListener(KeyboardListener keyboardListener) {
         this.keyboardListener = keyboardListener;
     }
+
     /**
      * 内部读取并回报键盘信息，由 OnChangeListener 调用，不对外提供转调入口。
      * status=2 只表示此前已打开，本次又收到 Insets，不保证高度发生了变化；也可能重复回报关闭状态。
@@ -193,8 +197,9 @@ public class KeyboardManager3 {
      */
     private void onApplyWindowInsets(WindowInsetsCompat insets) {
         boolean visible = insets.isVisible(WindowInsetsCompat.Type.ime());
+        //软件盘 是在导航条之上 ，这里的 bottom 是指 手机屏幕底部(包括导航条) 到 软键盘顶部的距离
         int height = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-        //根布局已避让导航栏，键盘占位扣除这部分高度。
+        //仅仅是导航条高度(底部导航条)
         int navigationHeight = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
         height = Math.max(0, height - navigationHeight);
         //0：关闭，1：开启，2：更新。
@@ -207,6 +212,7 @@ public class KeyboardManager3 {
             keyboardListener.onVisibilityChanged(visible, height, status);
         }
     }
+
     //监听对象
     class OnChangeListener implements OnApplyWindowInsetsListener {
         //WindowInsetsCompat:记录系统界面占用窗口边缘多少空间的对象。例如状态栏、导航栏、键盘各占了多少。
