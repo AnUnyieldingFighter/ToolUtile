@@ -94,7 +94,7 @@ public class WindowInsets {
      * @return 窗口最近一次可用的信息；视图未附着或信息尚未就绪时可能返回 null
      */
     @Nullable
-    public static WindowInsetsCompat getRootWindowInsets(@NonNull View view) {
+    public WindowInsetsCompat getRootWindowInsets(@NonNull View view) {
         return ViewCompat.getRootWindowInsets(view);
     }
 
