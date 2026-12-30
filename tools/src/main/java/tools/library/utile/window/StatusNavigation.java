@@ -11,7 +11,6 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 
@@ -90,7 +89,7 @@ public class StatusNavigation {
      * @param isNormal true 请求普通布局；false 请求内容延伸到系统栏下方
      * @return 两个遮罩对象，索引 0 为状态栏、1 为导航条；重复调用返回的元素是同一组对象，勿自行移除
      */
-    protected ColorDrawable[] showAll(Window window, Activity activity, boolean isNormal) {
+    public static ColorDrawable[] showAll(Window window, Activity activity, boolean isNormal) {
         //false：沉浸式（状态栏和导航条） true 内容在状态栏下方
         WindowCompat.setDecorFitsSystemWindows(window, isNormal);
         // 系统栏保持透明，由 DecorView 上的遮罩提供半透明背景，兼容新系统强制透明的情况。
@@ -126,31 +125,29 @@ public class StatusNavigation {
 
     /**
      * 设置内容是否延伸到刘海区域，须在 Activity.setContentView 之后调用。
-     * 窗口属性不能阻止新系统强制延伸时，通过最外层页面的 margin 补足刘海安全距离。
-     * 只补足窗口尚未避让的部分，保留原有 margin；切回延伸时移除本方法添加的边距。
-     * 页面根布局应铺满 android.R.id.content，LayoutParams 须支持 margin。
+     * 窗口 Insets 已就绪且没有刘海时直接返回；其余情况按 Android 版本设置窗口属性。
      *
-     * @param isExtend true 允许进入刘海区域；false 按刘海四边安全区域避让
-     * @param activity 已设置布局的所属 Activity，Insets 监听统一由 WindowInsets 管理
+     * @param isExtend true 允许进入刘海区域；false 设置窗口不进入刘海区域
+     * @param activity 已设置布局的所属 Activity
      */
-    protected void setHairlineContent(boolean isExtend, Activity activity) {
-        Window window = activity.getWindow();
-        ViewGroup content = activity.findViewById(android.R.id.content);
-        View page = content.getChildAt(0);
-        CutoutMargins cutout = (CutoutMargins) page.getTag(R.id.status_navigation_cutout);
-        if (cutout == null) {
-            cutout = new CutoutMargins(content, page, window.getDecorView());
-            page.setTag(R.id.status_navigation_cutout, cutout);
+    public static void setHairlineContent(boolean isExtend, Activity activity) {
+        View content = activity.findViewById(android.R.id.content);
+        WindowInsetsCompat insets = WindowInsets.getInstance().getRootWindowInsets(content);
+        // 窗口信息已就绪且没有刘海，不需要设置刘海模式。
+        if (insets != null && insets.getDisplayCutout() == null) {
+            return;
         }
-        cutout.extend = isExtend;
+        Window window = activity.getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams lp = window.getAttributes();
             int cutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
             if (isExtend) {
                 //Android 11及以上允许所有边缘进入刘海区域，旧版本使用短边模式。
-                cutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                        ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                        : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                } else {
+                    cutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                }
             }
             //以窗口实际属性为准，避免横竖屏切换后仅凭缓存跳过设置。
             if (lp.layoutInDisplayCutoutMode != cutoutMode) {
@@ -158,7 +155,6 @@ public class StatusNavigation {
                 window.setAttributes(lp);
             }
         }
-        cutout.updateMargins(WindowInsets.getInstance().getRootWindowInsets(content));
     }
 
     //切换当前页面方向：true 横屏，false 竖屏。
@@ -179,7 +175,7 @@ public class StatusNavigation {
 
 
     //获取状态栏高度
-    public int getStatusBarHeight(Context context) {
+    public static int getStatusBarHeight(Context context) {
         int result = 0;
         int resourceId = context.getResources().getIdentifier("status_bar_height", "dimen", "android");
         if (resourceId > 0) {
@@ -347,93 +343,4 @@ public class StatusNavigation {
         }
     }
 
-    /**
-     * 刘海避让：保存页面原有 margin，通过窗口与内容区域的位置差只补足缺少的安全距离。
-     */
-    private static class CutoutMargins implements OnApplyWindowInsetsListener,
-            View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
-        private final View content;
-        private final View page;
-        private final View decor;
-        // 初始业务边距，切换模式时不会在上一次避让结果上反复叠加。
-        private final Insets originalMargins;
-        // 复用位置数组；getLocationInWindow 得到同一窗口内的坐标，用于计算已有避让。
-        private final int[] contentPosition = new int[2];
-        private final int[] decorPosition = new int[2];
-        private boolean extend = true;
-
-        private CutoutMargins(View content, View page, View decor) {
-            this.content = content;
-            this.page = page;
-            this.decor = decor;
-            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) page.getLayoutParams();
-            originalMargins = Insets.of(params.leftMargin, params.topMargin, params.rightMargin, params.bottomMargin);
-            page.addOnAttachStateChangeListener(this);
-            if (ViewCompat.isAttachedToWindow(page)) {
-                onViewAttachedToWindow(page);
-            }
-        }
-
-        @NonNull
-        @Override
-        public WindowInsetsCompat onApplyWindowInsets(@NonNull View view, @NonNull WindowInsetsCompat insets) {
-            updateMargins(insets);
-            return insets;
-        }
-
-        /**
-         * 内容区域随系统栏、窗口属性或旋转改变后，再核对已经预留的安全距离。
-         */
-        @Override
-        public void onLayoutChange(View view, int left, int top, int right, int bottom,
-                                   int oldLeft, int oldTop, int oldRight, int oldBottom) {
-            updateMargins(WindowInsets.getInstance().getRootWindowInsets(content));
-        }
-
-        @Override
-        public void onViewAttachedToWindow(View view) {
-            content.addOnLayoutChangeListener(this);
-            WindowInsets.getInstance().setListenerAdd(content, this);
-        }
-
-        @Override
-        public void onViewDetachedFromWindow(View view) {
-            WindowInsets.getInstance().setListenerDelete(content, this);
-            content.removeOnLayoutChangeListener(this);
-        }
-
-        private void updateMargins(WindowInsetsCompat insets) {
-            // 首次布局回调时 isLaidOut 标记可能尚未更新，按实际宽高判断能否计算，避免漏掉避让。
-            if (insets == null || content.getWidth() <= 0 || content.getHeight() <= 0
-                    || decor.getWidth() <= 0 || decor.getHeight() <= 0) {
-                return;
-            }
-            Insets safe = extend ? Insets.NONE : insets.getInsets(WindowInsetsCompat.Type.displayCutout());
-            content.getLocationInWindow(contentPosition);
-            decor.getLocationInWindow(decorPosition);
-            int x = contentPosition[0] - decorPosition[0];
-            int y = contentPosition[1] - decorPosition[1];
-            // 内容容器的位置、padding 和原有 margin 都可能已提供安全距离，只补足不足的部分。
-            // 没有刘海占用或切回延伸时，恢复该方向原有 margin（包括业务主动设置的负边距）。
-            int left = safe.left == 0 ? originalMargins.left
-                    : Math.max(originalMargins.left, safe.left - x - content.getPaddingLeft());
-            int top = safe.top == 0 ? originalMargins.top
-                    : Math.max(originalMargins.top, safe.top - y - content.getPaddingTop());
-            int right = safe.right == 0 ? originalMargins.right
-                    : Math.max(originalMargins.right, safe.right
-                    - (decor.getWidth() - x - content.getWidth()) - content.getPaddingRight());
-            int bottom = safe.bottom == 0 ? originalMargins.bottom
-                    : Math.max(originalMargins.bottom, safe.bottom
-                    - (decor.getHeight() - y - content.getHeight()) - content.getPaddingBottom());
-            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) page.getLayoutParams();
-            if (params.leftMargin != left || params.topMargin != top
-                    || params.rightMargin != right || params.bottomMargin != bottom) {
-                params.leftMargin = left;
-                params.topMargin = top;
-                params.rightMargin = right;
-                params.bottomMargin = bottom;
-                page.setLayoutParams(params);
-            }
-        }
-    }
 }

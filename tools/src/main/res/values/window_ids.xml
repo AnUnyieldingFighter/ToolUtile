@@ -2,6 +2,4 @@
 <resources>
     <!-- 保存内容视图复用的系统栏遮罩及监听，避免覆盖业务的普通 tag。 -->
     <item name="status_navigation_scrim" type="id" />
-    <!-- 保存页面根布局原有 margin 和刘海避让监听，切换模式时复用。 -->
-    <item name="status_navigation_cutout" type="id" />
 </resources>
