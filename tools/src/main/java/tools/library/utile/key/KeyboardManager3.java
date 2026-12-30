@@ -76,7 +76,8 @@ import androidx.core.view.WindowInsetsCompat;
  * popupManager.setPopupWindow(popupWindow);
  * // 若已有 dismiss 监听，请把清理代码合并进去，避免重新设置覆盖原来的业务逻辑。
  * }</pre>
- * <p>ViewCompat.requestApplyInsets(view)：请求系统重新向该 View 分发当前的窗口边距信息。</p>
+ * ViewCompat.requestApplyInsets(view)//请求系统重新向该 View 分发当前的窗口边距信息
+ * WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(v)//获取窗口信息
  */
 public class KeyboardManager3 {
 
@@ -139,6 +140,17 @@ public class KeyboardManager3 {
      */
     public void setCancelAct(Activity act) {
         View rootView = act.findViewById(android.R.id.content);
+        //监听窗口信息
+        //状态栏显隐：隐藏、显示、沉浸式下通过手势临时呼出。(包括沉浸式)
+        //导航栏显隐：隐藏、显示、沉浸式下通过手势临时呼出。
+        //软键盘显隐：键盘弹出或收起。
+        //键盘高度变化：切换输入法、展开候选栏或表情面板。
+        //横竖屏切换：导航栏可能从底部移到侧边，刘海避让区域也会改变。
+        //导航方式切换：手势导航与三键导航的占用区域不同。
+        //窗口变化：进入分屏、调整自由窗口大小，可能改变 Insets。
+        //窗口标题栏变化：例如桌面窗口模式下的标题栏显示或隐藏。
+        //首次布局或重新附着窗口：可能分发当前的 Insets。
+        //主动请求重新分发：调用 ViewCompat.requestApplyInsets(view)。
         ViewCompat.setOnApplyWindowInsetsListener(rootView, null);
         keyboardVisible = null;
         lastKeyboardHeight = 0;
